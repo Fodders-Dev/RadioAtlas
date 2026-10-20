@@ -120,7 +120,10 @@ test.describe('personal Library home', () => {
 
     await page.locator('.library-preview-search input').fill('Tokyo');
     await expect(page.locator('.library-preview-search input')).toBeFocused();
-    await expect(page.locator('.library-preview-search-results')).toContainText('Tokyo FM');
+    const stationResult = page.locator('[data-personal-search-result="station"]').filter({ hasText: 'Tokyo FM' });
+    await expect(page.locator('[data-personal-search-results]')).toBeVisible();
+    await expect(stationResult).toContainText('Tokyo FM');
+    await expect(stationResult).toContainText(/Избранное|Favorite/);
     expect(await readPlayerQueue(page)).toEqual(beforeBrowse);
     expect(await page.locator('audio').first().getAttribute('src')).toBe(audioBeforeBrowse);
   });

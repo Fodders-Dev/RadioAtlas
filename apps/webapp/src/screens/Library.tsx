@@ -18,8 +18,9 @@ import { StationArtwork } from '../components/StationArtwork';
 import { StationTable } from '../components/StationTable';
 import { createLibraryDiscoveryFeed } from '../lib/discoveryFeed';
 import {
-  buildLibrarySearchEntries,
-  filterLibraryEntries,
+  buildPersonalLibrarySearchEntries,
+  filterPersonalLibrarySearchEntries,
+  hasPersonalLibraryObjects,
   type LibrarySearchSource
 } from '../lib/librarySearch';
 import { stationsForRegions } from '../lib/regionRecommendations';
@@ -31,10 +32,12 @@ import { useMobileLayout } from '../lib/useMobileLayout';
 import { usePointerReorder } from '../lib/usePointerReorder';
 import { useLocale } from '../state/LocaleContext';
 import { FindsList } from '../components/FindsList';
+import { LibrarySearchResults } from '../components/LibrarySearchResults';
 import { useLibrary, usePlayback, useShell } from '../state/RadioContext';
 import { useSession } from '../state/SessionContext';
 import { CALM_PREVIEW } from '../lib/calmPreview';
 import type { LibraryTab, StationLite } from '../types';
+import type { TrackHistoryItem } from '../state/radio/types';
 
 const TAB_ORDER = ['favorites', 'queue', 'recent', 'tracks', 'collections'] as const;
 type VisibleLibraryTab = (typeof TAB_ORDER)[number];
@@ -246,6 +249,9 @@ export const Library = () => {
   const [selectedCollectionId, setSelectedCollectionId] = useState<string | null>(null);
   const [stationPickerOpen, setStationPickerOpen] = useState(false);
   const [libraryHomeOpen, setLibraryHomeOpen] = useState(CALM_PREVIEW);
+  const [selectedSearchFindId, setSelectedSearchFindId] = useState<string | null>(null);
+  const [searchFindReturn, setSearchFindReturn] = useState<{ home: boolean; tab: VisibleLibraryTab } | null>(null);
+  const [selectedSearchCollection, setSelectedSearchCollection] = useState(false);
   const [queueFocusRequest, setQueueFocusRequest] = useState(0);
   const lastLibraryEntryRequestRef = useRef(0);
   const collectionDetailReturnHomeRef = useRef(false);
@@ -276,7 +282,8 @@ export const Library = () => {
   const [queueEditMode, setQueueEditMode] = useState(false);
   const [queueEarlierOpen, setQueueEarlierOpen] = useState(false);
   const [queueToolsOpen, setQueueToolsOpen] = useState(false);
-  const librarySearchInputRef = useRef<HTMLInputElement>(null);
+  const librarySearchInputRef = useRef<HTMLInputElement | null>(null);
+  const libraryHomeSearchInputRef = useRef<HTMLInputElement | null>(null);
   const libraryTabsId = useId();
   const libraryTabRefs = useRef<
     Partial<Record<VisibleLibraryTab, HTMLButtonElement | null>>
@@ -333,6 +340,12 @@ export const Library = () => {
     };
   }, [selectedCollectionId]);
 
+  useEffect(() => {
+    if (!selectedSearchFindId || libraryTab === 'tracks') return;
+    setSelectedSearchFindId(null);
+    setSearchFindReturn(null);
+  }, [libraryTab, selectedSearchFindId, setLibraryTab]);
+
   useLayoutEffect(() => {
     if (!CALM_PREVIEW || selectedCollectionId === null) return;
     const back = collectionBackButtonRef.current;
@@ -350,19 +363,20 @@ export const Library = () => {
   // (favorites + recent + collections + follows). NOT the 57k catalog (that
   // lives on the Search screen). Filters on every keystroke (the set is small).
   const librarySearchQuery = librarySearch.trim();
+  const personalLibraryInput = useMemo(
+    () => ({ favorites, recent, collections, followedStations, stationMap, trackHistory }),
+    [favorites, recent, collections, followedStations, stationMap, trackHistory]
+  );
   const librarySearchEntries = useMemo(
     () =>
-      buildLibrarySearchEntries({ favorites, recent, collections, followedStations, stationMap }),
-    [favorites, recent, collections, followedStations, stationMap]
+      buildPersonalLibrarySearchEntries(personalLibraryInput),
+    [personalLibraryInput]
   );
   const librarySearchResults = useMemo(
-    () => filterLibraryEntries(librarySearchEntries, librarySearchQuery),
+    () => filterPersonalLibrarySearchEntries(librarySearchEntries, librarySearchQuery),
     [librarySearchEntries, librarySearchQuery]
   );
-  const librarySearchStations = useMemo(
-    () => librarySearchResults.map((entry) => entry.station),
-    [librarySearchResults]
-  );
+  const librarySearchEmpty = !hasPersonalLibraryObjects(personalLibraryInput);
   const librarySearchSourceLabel = (source: LibrarySearchSource) => {
     switch (source.kind) {
       case 'favorite':
@@ -375,15 +389,55 @@ export const Library = () => {
         return t('library.searchResultFromFollowed');
     }
   };
-  const librarySearchLabelFor = useMemo(() => {
-    const labels = new Map<string, string>();
-    librarySearchResults.forEach((entry) =>
-      labels.set(entry.station.stationuuid, librarySearchSourceLabel(entry.source))
-    );
-    return (stationuuid: string) => labels.get(stationuuid);
-    // librarySearchSourceLabel only closes over t (stable per locale).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [librarySearchResults, t]);
+  const playLibrarySearchStation = (station: StationLite) => {
+    if (CALM_PREVIEW) {
+      playStation(station, { sourceId: 'library-search', sourceLabel: t('library.searchResults') });
+      return;
+    }
+    const playlist = librarySearchResults
+      .filter((entry): entry is Extract<(typeof librarySearchResults)[number], { kind: 'station' }> => entry.kind === 'station')
+      .map((entry) => entry.station);
+    playStation(station, {
+      playlist,
+      sourceId: 'library-search',
+      sourceLabel: t('library.searchResults')
+    });
+  };
+  const clearSearchNavigation = () => {
+    setSelectedSearchFindId(null);
+    setSearchFindReturn(null);
+    setSelectedSearchCollection(false);
+  };
+  const selectSearchFind = (find: TrackHistoryItem) => {
+    setSearchFindReturn({ home: showLibraryHome, tab: activeLibraryTab });
+    setSelectedSearchFindId(find.id);
+    setLibraryHomeOpen(false);
+    setLibraryTab('tracks');
+  };
+  const selectSearchPlaylist = (collection: (typeof collections)[number]) => {
+    setSelectedSearchCollection(true);
+    setLibraryTab('collections');
+    openCollectionDetail(collection.id);
+  };
+  const returnFromSearchFind = () => {
+    const previous = searchFindReturn;
+    const findId = selectedSearchFindId;
+    setSelectedSearchFindId(null);
+    setSearchFindReturn(null);
+    if (!previous) return;
+    setLibraryTab(previous.tab);
+    setLibraryHomeOpen(previous.home);
+    window.requestAnimationFrame(() => {
+      const result = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-personal-search-find-id]'))
+        .find((button) => button.getAttribute('data-personal-search-find-id') === findId);
+      (result ?? (previous.home ? libraryHomeSearchInputRef.current : librarySearchInputRef.current))
+        ?.focus({ preventScroll: true });
+    });
+  };
+  const searchInCatalog = () => {
+    setSearchDraft(librarySearchQuery);
+    setActiveSection('search');
+  };
 
   const libraryFeed = useMemo(
     () =>
@@ -522,6 +576,9 @@ export const Library = () => {
     setLibrarySearch('');
     setStationPickerOpen(false);
     setSelectedCollectionId(null);
+    setSelectedSearchFindId(null);
+    setSearchFindReturn(null);
+    setSelectedSearchCollection(false);
     setIsCreatingCollection(false);
     setCollectionNameDraft('');
     setIsSavingQueue(false);
@@ -539,6 +596,18 @@ export const Library = () => {
     }
     consumeLibraryEntryRequest(request.id);
   }, [libraryEntryRequest, consumeLibraryEntryRequest, setLibraryTab]);
+
+  useEffect(() => {
+    if (selectedSearchFindId && activeLibraryTab !== 'tracks') {
+      setSelectedSearchFindId(null);
+      setSearchFindReturn(null);
+    }
+    if (selectedSearchCollection && activeLibraryTab !== 'collections') {
+      setSelectedSearchCollection(false);
+      setSelectedCollectionId(null);
+    }
+  }, [activeLibraryTab, selectedSearchCollection, selectedSearchFindId]);
+
   useEffect(() => {
     if (!CALM_PREVIEW || activeLibraryTab !== 'queue') return;
     const panel = queuePanelRef.current;
@@ -642,15 +711,29 @@ export const Library = () => {
     if (CALM_PREVIEW) setLibraryTab('collections');
   };
   const closeCollectionDetail = () => {
+    const returnToSearch = selectedSearchCollection;
+    const collectionId = selectedCollectionId;
     setStationPickerOpen(false);
     pendingCollectionScrollRestoreRef.current = collectionScrollYRef.current;
     setSelectedCollectionId(null);
+    setSelectedSearchCollection(false);
     setCollectionReorderMode(false);
     setRenamingCollectionId(null);
     setDetailActionsOpen(false);
     if (CALM_PREVIEW && collectionDetailReturnHomeRef.current) setLibraryHomeOpen(true);
+    if (returnToSearch) {
+      window.requestAnimationFrame(() => {
+        const result = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-personal-search-playlist-id]'))
+          .find((button) => button.getAttribute('data-personal-search-playlist-id') === collectionId);
+        (result ?? (CALM_PREVIEW && collectionDetailReturnHomeRef.current
+          ? libraryHomeSearchInputRef.current
+          : librarySearchInputRef.current))?.focus({ preventScroll: true });
+      });
+    }
   };
   const openLibraryCategory = (tab: LibraryTab) => {
+    clearSearchNavigation();
+    if (selectedSearchCollection) setSelectedCollectionId(null);
     setLibraryTab(tab);
     setLibraryHomeOpen(false);
   };
@@ -1168,11 +1251,17 @@ export const Library = () => {
           finds={trackHistory}
           queueCount={queue.items.length}
           search={librarySearch}
-          searchResults={librarySearchResults.map((entry) => ({ station: entry.station, source: librarySearchSourceLabel(entry.source) }))}
+          searchResults={librarySearchResults}
+          searchEmpty={librarySearchEmpty}
           createOpen={isCreatingCollection}
           createName={collectionNameDraft}
           onSearch={setLibrarySearch}
-          onPlaySearchStation={(station) => playStation(station, { sourceId: 'library-search', sourceLabel: t('library.searchResults') })}
+          stationSourceLabel={librarySearchSourceLabel}
+          onSelectSearchStation={playLibrarySearchStation}
+          onSelectSearchFind={selectSearchFind}
+          onSelectSearchPlaylist={selectSearchPlaylist}
+          onSearchCatalog={searchInCatalog}
+          onSearchInputRef={(input) => { libraryHomeSearchInputRef.current = input; }}
           onCreateName={setCollectionNameDraft}
           onSaveCreate={saveCollection}
           onCancelCreate={cancelCreateCollection}
@@ -1193,17 +1282,35 @@ export const Library = () => {
             play: t('library.playCollection'), shuffle: t('library.shuffleCollection'),
             open: t('library.openCollection'), all: t('library.previewAll'), empty: t('library.previewEmpty'),
             stationCount: (count) => t('library.collectionCount', { count }),
+            searchResultCount: (count) => t('library.searchResultCount', { count }),
+            searchEmptyLibrary: t('library.searchEmptyLibrary'),
+            searchNoResults: (query) => t('library.searchNoResults', { query }),
+            searchStation: t('library.searchResultTypeStation'),
+            searchFind: t('library.searchResultTypeFind'),
+            searchPlaylist: t('library.searchResultTypePlaylist'),
+            searchPlay: t('library.searchResultPlay'),
+            searchOpen: t('library.searchResultOpen'),
+            searchStationLocation: t('library.searchResultStationLocation'),
+            searchPlaylistCount: (count) => t('library.searchResultPlaylistCount', { count }),
+            searchCatalog: t('library.searchInCatalog'),
             namePrompt: t('library.createCollectionPrompt'), save: t('common.save'), cancel: t('common.cancel'),
           }}
         />
       ) : (
       <>
       {CALM_PREVIEW && !selectedCollection ? <header className="calm-library-category-head">
-        <button type="button" onClick={() => { setLibrarySearch(''); setLibraryHomeOpen(true); }}>{t('common.back')}</button>
+        <button
+          type="button"
+          onClick={searchFindReturn ? returnFromSearchFind : () => { setLibrarySearch(''); setLibraryHomeOpen(true); }}
+        >
+          {searchFindReturn ? t('library.searchReturn') : t('common.back')}
+        </button>
         <h1>{t(`library.tabs.${activeLibraryTab}`)}</h1>
       </header> : null}
       {CALM_PREVIEW && selectedCollection ? <header className="calm-library-category-head">
-        <button ref={collectionBackButtonRef} type="button" onClick={closeCollectionDetail}>{t('common.back')}</button>
+        <button ref={collectionBackButtonRef} type="button" onClick={closeCollectionDetail}>
+          {selectedSearchCollection ? t('library.searchReturn') : t('common.back')}
+        </button>
       </header> : null}
       {/* ⚠ «Находки» brings its OWN permanent search, so the shared library
           search is not rendered on that tab. Two search fields stacked — one
@@ -1250,6 +1357,14 @@ export const Library = () => {
       </div>
       ) : null}
 
+      {(searchFindReturn || selectedSearchCollection) && !CALM_PREVIEW ? (
+        <div className="library-header-actions">
+          <button className="chip" type="button" onClick={searchFindReturn ? returnFromSearchFind : closeCollectionDetail}>
+            {t('library.searchReturn')}
+          </button>
+        </div>
+      ) : null}
+
       {!librarySearchQuery && !calmQueue && !selectedCollection ? (
         <div className="library-header-actions library-quick-actions">
           {libraryShuffleStations.length ? (
@@ -1277,50 +1392,32 @@ export const Library = () => {
         </details>
       ) : null}
 
-      {librarySearchQuery && !findsTabActive ? (
-        <div
-          className="glass-card library-search-results"
-          role="region"
-          aria-label={t('library.searchResults')}
-        >
-          {!librarySearchEntries.length ? (
-            <div className="empty-state library-empty-state">
-              <div className="library-empty-title">{t('library.searchEmptyLibrary')}</div>
-            </div>
-          ) : librarySearchResults.length ? (
-            <>
-              <div className="library-search-result-bar">
-                <span aria-live="polite">
-                  {t('library.searchResultCount', { count: librarySearchResults.length })}
-                </span>
-              </div>
-              <StationTable
-                stations={librarySearchStations}
-                compact={compactRows}
-                sourceId="library-search"
-                sourceLabelFor={librarySearchLabelFor}
-                nowPlayingMode="viewport"
-              />
-            </>
-          ) : (
-            <div className="empty-state library-empty-state" aria-live="polite">
-              <div className="library-empty-title">
-                {t('library.searchNoResults', { query: librarySearchQuery })}
-              </div>
-              <div className="hero-chip-row">
-                <button
-                  className="chip active"
-                  type="button"
-                  onClick={() => {
-                    setSearchDraft(librarySearchQuery);
-                    setActiveSection('search');
-                  }}
-                >
-                  {t('library.searchInCatalog')}
-                </button>
-              </div>
-            </div>
-          )}
+      {librarySearchQuery && !findsTabActive && !selectedCollection ? (
+        <div className="glass-card library-search-results">
+          <LibrarySearchResults
+            results={librarySearchResults}
+            query={librarySearchQuery}
+            emptyLibrary={librarySearchEmpty}
+            stationSourceLabel={librarySearchSourceLabel}
+            onSelectStation={playLibrarySearchStation}
+            onSelectFind={selectSearchFind}
+            onSelectPlaylist={selectSearchPlaylist}
+            onSearchCatalog={searchInCatalog}
+            labels={{
+              region: t('library.searchResults'),
+              resultCount: (count) => t('library.searchResultCount', { count }),
+              emptyLibrary: t('library.searchEmptyLibrary'),
+              noResults: (query) => t('library.searchNoResults', { query }),
+              searchCatalog: t('library.searchInCatalog'),
+              station: t('library.searchResultTypeStation'),
+              find: t('library.searchResultTypeFind'),
+              playlist: t('library.searchResultTypePlaylist'),
+              play: t('library.searchResultPlay'),
+              open: t('library.searchResultOpen'),
+              stationLocation: t('library.searchResultStationLocation'),
+              playlistCount: (count) => t('library.searchResultPlaylistCount', { count })
+            }}
+          />
         </div>
       ) : (
         <>
@@ -1628,7 +1725,11 @@ export const Library = () => {
               scrolls with the page. The previous version wrapped it in
               `track-list-scroll` (max-height 420px, overflow auto), which put a
               scroller inside a scroller on a phone. */}
-          <FindsList finds={trackHistory} onRemove={removeTrackHistoryItem} />
+          <FindsList
+            finds={trackHistory}
+            onRemove={removeTrackHistoryItem}
+            selectedFindId={selectedSearchFindId}
+          />
       </LibraryTabPanel>
 
       <LibraryTabPanel

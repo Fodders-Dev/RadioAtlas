@@ -10,6 +10,7 @@ import { useCatalog } from '../state/CatalogContext';
 import { usePlayback } from '../state/RadioContext';
 import type { StationLite } from '../types';
 import type { TrackHistoryItem } from '../state/radio/types';
+import './FindsListSearchReveal.css';
 
 const loadCalmSourceSheet = () => import('../screens/CalmSourceSheet');
 const CalmSourceSheet = lazy(() => loadCalmSourceSheet().then((module) => ({ default: module.CalmSourceSheet })));
@@ -39,6 +40,7 @@ const CalmSourceSheet = lazy(() => loadCalmSourceSheet().then((module) => ({ def
 type FindsListProps = {
   finds: TrackHistoryItem[];
   onRemove: (id: string) => void;
+  selectedFindId?: string | null;
 };
 
 /** Two letters is enough to tell six services apart, and owes nobody a licence. */
@@ -67,16 +69,18 @@ const FindOverlay = ({
   subtitle,
   onClose,
   children,
-  testid
+  testid,
+  restoreFocusTo
 }: {
   title: string;
   subtitle?: string;
   onClose: () => void;
   children: React.ReactNode;
   testid: string;
+  restoreFocusTo?: () => HTMLElement | null;
 }) => {
   const rootRef = useRef<HTMLDivElement>(null);
-  useDialog(rootRef, { isOpen: true, onClose });
+  useDialog(rootRef, { isOpen: true, onClose, restoreFocusTo });
   const { t } = useLocale();
   return createPortal(
     <div className="finds-overlay" role="dialog" aria-modal="true" ref={rootRef} data-testid={testid}>
@@ -99,7 +103,7 @@ const FindOverlay = ({
   );
 };
 
-export const FindsList = ({ finds, onRemove }: FindsListProps) => {
+export const FindsList = ({ finds, onRemove, selectedFindId = null }: FindsListProps) => {
   const { t, locale } = useLocale();
   const [query, setQuery] = useState('');
   const [preferred, setPreferred] = useState<MusicServiceId | null>(null);
@@ -113,6 +117,9 @@ export const FindsList = ({ finds, onRemove }: FindsListProps) => {
   const [sourceLookup, setSourceLookup] = useState<'idle' | 'loading' | 'unavailable'>('idle');
   const lookupSequence = useRef(0);
   const moreTrigger = useRef<HTMLButtonElement | null>(null);
+  const findRowRefs = useRef(new Map<string, HTMLDivElement>());
+  const findsSearchRef = useRef<HTMLInputElement | null>(null);
+  const revealedFindId = useRef<string | null>(null);
   const { getStationById, fetchStationById } = useCatalog();
   const { queue, player, playStation } = usePlayback();
 
@@ -187,7 +194,30 @@ export const FindsList = ({ finds, onRemove }: FindsListProps) => {
   }, [notice]);
 
   const searching = query.trim().length > 0;
-  const matches = useMemo(() => filterFinds(finds, query), [finds, query]);
+  const matches = useMemo(() => {
+    return filterFinds(finds, query);
+  }, [finds, query]);
+  useEffect(() => {
+    if (!selectedFindId) {
+      revealedFindId.current = null;
+      return;
+    }
+    if (revealedFindId.current === selectedFindId) return;
+    const frame = window.requestAnimationFrame(() => {
+      const row = findRowRefs.current.get(selectedFindId);
+      const find = finds.find((item) => item.id === selectedFindId);
+      const trigger = row?.querySelector<HTMLButtonElement>('[data-find-more]') ?? null;
+      if (!row || !trigger || !find) return;
+      // Consume only after the mounted row and its action are available. This
+      // lets StrictMode's effect cleanup cancel its first frame safely.
+      row?.scrollIntoView({ behavior: 'auto', block: 'center' });
+      moreTrigger.current = trigger;
+      revealedFindId.current = selectedFindId;
+      trigger.focus({ preventScroll: true });
+      setMenuFor(find);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [finds, selectedFindId]);
   // ⚠ `Date.now()` is read ONCE per render pass and handed in, so every row in
   // one paint is grouped against the same instant. Reading the clock per item
   // would let a find cross midnight halfway down the list.
@@ -276,7 +306,17 @@ export const FindsList = ({ finds, onRemove }: FindsListProps) => {
   };
 
   const renderRow = (find: TrackHistoryItem, scope: 'time' | 'date' = 'date') => (
-    <div className="find-row" key={find.id} data-find-row={find.id}>
+    <div
+      className={`find-row${selectedFindId === find.id ? ' find-row-library-selected' : ''}`}
+      key={find.id}
+      ref={(element) => {
+        if (element) findRowRefs.current.set(find.id, element);
+        else findRowRefs.current.delete(find.id);
+      }}
+      data-find-row={find.id}
+      data-library-search-selection={selectedFindId === find.id ? '' : undefined}
+      aria-current={selectedFindId === find.id ? 'location' : undefined}
+    >
       <div className="find-row-body">
         <div className="find-row-track" title={find.track}>
           {find.track}
@@ -323,6 +363,7 @@ export const FindsList = ({ finds, onRemove }: FindsListProps) => {
           <path d="m20 20-3.5-3.5" />
         </svg>
         <input
+          ref={findsSearchRef}
           type="search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
@@ -409,6 +450,7 @@ export const FindsList = ({ finds, onRemove }: FindsListProps) => {
           title={menuFor.track}
           subtitle={`${menuFor.stationName} · ${rowTime(menuFor.timestamp, 'date')}`}
           onClose={closeFindMenu}
+          restoreFocusTo={() => moreTrigger.current}
         >
           <div className="finds-overlay-list">
             {menuFor.stationId ? (

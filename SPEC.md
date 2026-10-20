@@ -30,6 +30,11 @@ Telegram Mini App for global internet radio. UX blends Radio++ (search/table/My 
 - Favorites
   - My Stations (favorites) list.
   - Recently played list.
+- Personal library search (A03)
+  - Search in My matches saved stations, finds (track and source-station name), and playlists by their own name. Each result visibly identifies its type; station provenance remains visible.
+  - Empty playlists and finds with an unavailable source remain searchable. A library is empty only when its actual saved-object collections are empty; an unmatched query has its own message and a query-preserving catalog action.
+  - Opening a find or playlist is browsing: it preserves playback and queue, never opens a preferred music service automatically, and returns to the existing search context. Station playback remains explicit.
+  - The finds tab keeps its independent search. Shared search covers both the calm overview and classic library surface.
 - Browse
   - Continent → country → stations list.
 - Search
