@@ -2,7 +2,9 @@ import type { CSSProperties } from 'react';
 import type { UserCollection } from '../domain/contracts';
 import type { TrackHistoryItem } from '../state/radio/types';
 import type { LibraryTab, StationLite } from '../types';
+import type { PersonalLibrarySearchEntry, LibrarySearchSource } from '../lib/librarySearch';
 import { StationArtwork } from '../components/StationArtwork';
+import { LibrarySearchResults } from '../components/LibrarySearchResults';
 import { hashArtworkSeed } from '../lib/artwork';
 import './LibraryCollectionHome.css';
 
@@ -13,11 +15,17 @@ type Props = {
   finds: TrackHistoryItem[];
   queueCount: number;
   search: string;
-  searchResults: { station: StationLite; source: string }[];
+  searchResults: PersonalLibrarySearchEntry[];
+  searchEmpty: boolean;
   createOpen: boolean;
   createName: string;
   onSearch: (value: string) => void;
-  onPlaySearchStation: (station: StationLite) => void;
+  stationSourceLabel: (source: LibrarySearchSource) => string;
+  onSelectSearchStation: (station: StationLite) => void;
+  onSelectSearchFind: (find: TrackHistoryItem) => void;
+  onSelectSearchPlaylist: (collection: UserCollection) => void;
+  onSearchCatalog: () => void;
+  onSearchInputRef: (input: HTMLInputElement | null) => void;
   onCreateName: (value: string) => void;
   onSaveCreate: () => void;
   onCancelCreate: () => void;
@@ -47,6 +55,17 @@ type Props = {
     open: string;
     all: string;
     stationCount: (count: number) => string;
+    searchResultCount: (count: number) => string;
+    searchEmptyLibrary: string;
+    searchNoResults: (query: string) => string;
+    searchStation: string;
+    searchFind: string;
+    searchPlaylist: string;
+    searchPlay: string;
+    searchOpen: string;
+    searchStationLocation: string;
+    searchPlaylistCount: (count: number) => string;
+    searchCatalog: string;
     empty: string;
     namePrompt: string;
     save: string;
@@ -76,8 +95,9 @@ export const CollectionSleeve = ({ collection, stations, className = '' }: { col
 
 export const LibraryCollectionHome = (props: Props) => {
   const {
-    favorites, collections, stationFor, finds, queueCount, search, searchResults, createOpen, createName,
-    onSearch, onPlaySearchStation, onCreateName, onSaveCreate, onCancelCreate, onAccount, onSettings, onCreate, onBrowse,
+    favorites, collections, stationFor, finds, queueCount, search, searchResults, searchEmpty, createOpen, createName,
+    onSearch, stationSourceLabel, onSelectSearchStation, onSelectSearchFind, onSelectSearchPlaylist, onSearchCatalog, onSearchInputRef,
+    onCreateName, onSaveCreate, onCancelCreate, onAccount, onSettings, onCreate, onBrowse,
     onOpenCollection, onPlayCollection, onShuffleCollection, onPlayFavorites, onShuffleFavorites, labels
   } = props;
   const firstFilled = collections.find((collection) => collection.stationIds.some((id) => stationFor(id)));
@@ -85,7 +105,7 @@ export const LibraryCollectionHome = (props: Props) => {
   const recentFind = finds[0];
 
   return (
-    <div className="library-preview" data-library-home>
+    <div className={`library-preview${search.trim() ? ' library-preview-searching' : ''}`} data-library-home>
       <header className="library-preview-header">
         <h1>{labels.title}</h1>
         <div className="library-preview-header-actions">
@@ -99,11 +119,34 @@ export const LibraryCollectionHome = (props: Props) => {
       </header>
       <label className="library-preview-search">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 4a6.5 6.5 0 1 0 4.05 11.58l4.44 4.44 1.41-1.41-4.44-4.44A6.5 6.5 0 0 0 10.5 4Zm0 2a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9Z" /></svg>
-        <input type="search" value={search} onChange={(event) => onSearch(event.target.value)} placeholder={labels.search} aria-label={labels.search} />
+        <input ref={onSearchInputRef} type="search" value={search} onChange={(event) => onSearch(event.target.value)} placeholder={labels.search} aria-label={labels.search} />
       </label>
-      {search.trim() ? <section className="library-preview-search-results" aria-label={labels.search}>
-        {searchResults.length ? searchResults.map(({ station, source }) => <button key={station.stationuuid} type="button" onClick={() => onPlaySearchStation(station)}><span><strong>{station.name}</strong><small>{source}</small></span><span>{labels.play}</span></button>) : <p>{labels.empty}</p>}
-      </section> : null}
+      {search.trim() ? (
+        <LibrarySearchResults
+          results={searchResults}
+          query={search.trim()}
+          emptyLibrary={searchEmpty}
+          stationSourceLabel={stationSourceLabel}
+          onSelectStation={onSelectSearchStation}
+          onSelectFind={onSelectSearchFind}
+          onSelectPlaylist={onSelectSearchPlaylist}
+          onSearchCatalog={onSearchCatalog}
+          labels={{
+            region: labels.search,
+            resultCount: labels.searchResultCount,
+            emptyLibrary: labels.searchEmptyLibrary,
+            noResults: labels.searchNoResults,
+            searchCatalog: labels.searchCatalog,
+            station: labels.searchStation,
+            find: labels.searchFind,
+            playlist: labels.searchPlaylist,
+            play: labels.searchPlay,
+            open: labels.searchOpen,
+            stationLocation: labels.searchStationLocation,
+            playlistCount: labels.searchPlaylistCount
+          }}
+        />
+      ) : null}
       {createOpen ? <form className="library-preview-create-form" onSubmit={(event) => { event.preventDefault(); onSaveCreate(); }}>
         <input autoFocus value={createName} onChange={(event) => onCreateName(event.target.value)} placeholder={labels.namePrompt} aria-label={labels.namePrompt} />
         <button className="library-preview-primary" type="submit" disabled={!createName.trim()}>{labels.save}</button>

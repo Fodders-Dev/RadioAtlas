@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { buildLibrarySearchEntries, filterLibraryEntries } from './librarySearch';
+import {
+  buildLibrarySearchEntries,
+  buildPersonalLibrarySearchEntries,
+  filterLibraryEntries,
+  filterPersonalLibrarySearchEntries,
+  hasPersonalLibraryObjects
+} from './librarySearch';
 import type { StationLite } from '../types';
 import type { FollowedStation, UserCollection } from '../domain/contracts';
+import type { TrackHistoryItem } from '../state/radio/types';
 
 const station = (id: string, extra: Partial<StationLite> = {}): StationLite =>
   ({
@@ -35,6 +42,31 @@ const followed = (stationId: string): FollowedStation => ({
 
 const mapOf = (...stations: StationLite[]) =>
   new Map(stations.map((item) => [item.stationuuid, item]));
+
+const find = (id: string, track: string, stationName: string, timestamp = 0): TrackHistoryItem => ({
+  id,
+  stationId: `station-${id}`,
+  stationName,
+  track,
+  timestamp
+});
+
+const personalInput = (extra: Partial<{
+  favorites: StationLite[];
+  recent: StationLite[];
+  collections: UserCollection[];
+  followedStations: FollowedStation[];
+  stationMap: Map<string, StationLite>;
+  trackHistory: TrackHistoryItem[];
+}> = {}) => ({
+  favorites: [],
+  recent: [],
+  collections: [],
+  followedStations: [],
+  stationMap: mapOf(),
+  trackHistory: [],
+  ...extra
+});
 
 describe('buildLibrarySearchEntries', () => {
   it('unions favorites + recent + collections + follows, deduped by stationuuid', () => {
@@ -119,5 +151,90 @@ describe('filterLibraryEntries', () => {
 
   it('returns nothing when the library has no match', () => {
     expect(filterLibraryEntries(entries, 'salsa')).toEqual([]);
+  });
+});
+
+describe('personal library search', () => {
+  it('finds a saved track when there are no saved stations', () => {
+    const input = personalInput({ trackHistory: [find('find-a', 'Blue in Green', 'North Jazz') ] });
+    const results = filterPersonalLibrarySearchEntries(
+      buildPersonalLibrarySearchEntries(input),
+      'blue in'
+    );
+
+    expect(results).toEqual([{ kind: 'find', key: 'find:find-a', find: input.trackHistory[0] }]);
+    expect(hasPersonalLibraryObjects(input)).toBe(true);
+  });
+
+  it('matches a find by the source station name, case-insensitively', () => {
+    const input = personalInput({ trackHistory: [find('find-a', 'Blue in Green', 'Radio North')] });
+    const results = filterPersonalLibrarySearchEntries(
+      buildPersonalLibrarySearchEntries(input),
+      'RADIO NOR'
+    );
+
+    expect(results.map((result) => result.key)).toEqual(['find:find-a']);
+  });
+
+  it('preserves separate finds for the same track saved at different moments', () => {
+    const input = personalInput({ trackHistory: [
+      find('find-early', 'Blue in Green', 'North Jazz', 100),
+      find('find-late', 'Blue in Green', 'South Jazz', 200)
+    ] });
+    const results = filterPersonalLibrarySearchEntries(
+      buildPersonalLibrarySearchEntries(input),
+      'blue in green'
+    );
+
+    expect(results.map((result) => result.key)).toEqual(['find:find-early', 'find:find-late']);
+    expect(results.map((result) => result.kind === 'find' ? result.find.timestamp : null)).toEqual([100, 200]);
+  });
+
+  it('returns a named playlist even when it is empty or its station ids are unresolved', () => {
+    const input = personalInput({
+      collections: [collection('empty', 'Night Sketches', []), collection('unresolved', 'Lost Radio', ['gone'])]
+    });
+    const results = filterPersonalLibrarySearchEntries(
+      buildPersonalLibrarySearchEntries(input),
+      'night sketch'
+    );
+
+    expect(results).toEqual([{ kind: 'playlist', key: 'playlist:empty', collection: input.collections[0] }]);
+    expect(hasPersonalLibraryObjects(input)).toBe(true);
+  });
+
+  it('keeps the existing station deduplication priority and provenance', () => {
+    const saved = station('shared', { name: 'Amber FM' });
+    const input = personalInput({
+      favorites: [saved],
+      recent: [saved],
+      collections: [collection('list', 'Late Night', ['shared'])],
+      followedStations: [followed('shared')],
+      stationMap: mapOf(saved)
+    });
+    const results = filterPersonalLibrarySearchEntries(
+      buildPersonalLibrarySearchEntries(input),
+      'amber'
+    );
+
+    expect(results).toEqual([{ kind: 'station', key: 'station:shared', station: saved, source: { kind: 'favorite' } }]);
+  });
+
+  it('does not call saved but unresolved objects an empty library or fabricate a match', () => {
+    const input = personalInput({
+      collections: [collection('unresolved', 'Unresolved Mix', ['gone'])],
+      followedStations: [followed('also-gone')]
+    });
+    expect(buildPersonalLibrarySearchEntries(input)).toEqual([
+      { kind: 'playlist', key: 'playlist:unresolved', collection: input.collections[0] }
+    ]);
+    expect(filterPersonalLibrarySearchEntries(buildPersonalLibrarySearchEntries(input), 'missing')).toEqual([]);
+    expect(hasPersonalLibraryObjects(input)).toBe(true);
+  });
+
+  it('reports empty only when every personal source has no saved objects', () => {
+    const empty = personalInput();
+    expect(hasPersonalLibraryObjects(empty)).toBe(false);
+    expect(hasPersonalLibraryObjects(personalInput({ recent: [station('recent')] }))).toBe(true);
   });
 });

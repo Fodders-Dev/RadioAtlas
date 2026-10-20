@@ -15,6 +15,11 @@
   margin: 0 auto;
   padding: 8px 0 28px;
 }
+.library-preview-searching {
+  box-sizing: border-box;
+  width: min(100%, 800px);
+  justify-self: center;
+}
 .app-shell-v2[data-calm='true'] .screen-library-v2.library-design-active { padding-bottom: 0; }
 
 .library-preview button { color: inherit; font: inherit; cursor: pointer; }

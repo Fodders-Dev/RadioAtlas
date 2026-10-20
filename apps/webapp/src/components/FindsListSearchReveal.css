@@ -1,0 +1,14 @@
+.find-row-library-selected {
+  border-color: color-mix(in srgb, var(--accent) 64%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.find-row-library-selected .find-row-track {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.find-row-library-selected [data-find-more]:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
