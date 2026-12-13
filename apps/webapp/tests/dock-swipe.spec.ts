@@ -223,7 +223,7 @@ test('calm mini: mouse drag and visible Next work at 320px, queue end does not r
   await page.locator('.calm-mini-next').click();
   await expect(calmAudio(page)).toHaveAttribute('src', /kyoto/);
   await page.locator('.calm-mini-next').click();
-  await expect(page.locator('.toast')).toContainText('В каталоге не нашлось рабочей станции');
+  await expect(page.locator('.toast')).toContainText('Конец очереди — выбери другой эфир');
   await expect(calmAudio(page)).toHaveAttribute('src', /kyoto/);
   for (const selector of ['.calm-mini-play', '.calm-mini-next']) {
     const box = (await page.locator(selector).boundingBox())!;
