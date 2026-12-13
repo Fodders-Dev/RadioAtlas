@@ -18,7 +18,7 @@
 .calm-scene { bottom: auto; }
 .calm-scene-shade { z-index: 1; background: linear-gradient(180deg, #22151515, #41221912 50%, #382321c9); }
 .calm-scene-word { position: absolute; top: 24px; left: 22px; font: italic 64px/.85 Georgia, 'Times New Roman', serif; letter-spacing: -5px; color: #fff0d37b; text-shadow: 0 3px 20px #92583610; }
-.calm-scene-edition { position: absolute; top: 10px; left: 26px; font-size: 8px; letter-spacing: 3px; color: #fbe3c2b0; }
+.calm-scene-edition { position: absolute; bottom: 12px; left: 22px; font-size: 8px; letter-spacing: 3px; color: #fbe3c2b0; }
 .calm-scene-orb, .calm-scene-ribbon, .calm-scene-disc { display: none; }
 
 .calm-scene--liquid { background: linear-gradient(165deg, #d5864977, #c9743622 40%, #4e251dcc), url(/images/calm/sound-glass.webp) center center / cover; }
@@ -157,7 +157,7 @@
   .station-feed-overlay[data-feed-player='true'] .calm-slide-heading { left: 40px; right: 100px; }
   .station-feed-overlay[data-feed-player='true'] .calm-slide-track, .station-feed-overlay[data-feed-player='true'] .calm-slide-transport { left: 40px; right: 40px; }
   .station-feed-overlay[data-feed-player='true'] .calm-scene-word { top: 20px; left: 40px; font-size: 116px; letter-spacing: -9px; }
-  .station-feed-overlay[data-feed-player='true'] .calm-scene-edition { top: 8px; left: 46px; font-size: 9px; }
+  .station-feed-overlay[data-feed-player='true'] .calm-scene-edition { bottom: 14px; left: 40px; font-size: 9px; }
   .station-feed-overlay[data-feed-player='true'] .calm-scene--vinyl .calm-scene-word { top: 14px; font-size: 136px; }
   .station-feed-overlay[data-feed-player='true'] .calm-scene--rhythm .calm-scene-word { font-size: 108px; top: 8px; }
   .station-feed-overlay[data-feed-player='true'] .calm-scene--liquid .calm-scene-orb { width: 620px; height: 520px; left: -22%; top: 14%; }

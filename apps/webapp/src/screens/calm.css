@@ -582,6 +582,48 @@
 .app-shell-v2[data-calm='true'] :is(.calm-home, .calm-sheet, .calm-mini) :is(h1, h2, h3, strong, .calm-heading h2, .calm-station-row strong, .calm-destination strong) { color: var(--calm-ink); }
 .app-shell-v2[data-calm='true'] :is(.calm-home, .calm-sheet, .calm-mini) :is(small, p, .calm-section-copy, .calm-station-row small) { color: var(--calm-secondary); }
 .app-shell-v2[data-calm='true'] .calm-story-lead .calm-story-caption, .app-shell-v2[data-calm='true'] .calm-story-lead .calm-story-caption strong, .app-shell-v2[data-calm='true'] .calm-story-lead .calm-story-caption small { color: #3e3025; }
+.app-shell-v2[data-calm='true'] .calm-story-lead:has(.calm-poster-road, .calm-poster-night, .calm-poster-groove) .calm-story-caption,
+.app-shell-v2[data-calm='true'] .calm-story-lead:has(.calm-poster-road, .calm-poster-night, .calm-poster-groove) .calm-story-caption strong,
+.app-shell-v2[data-calm='true'] .calm-story-lead:has(.calm-poster-road, .calm-poster-night, .calm-poster-groove) .calm-story-caption small {
+  color: #fff6e8;
+  text-shadow: 0 1px 10px rgba(18, 12, 10, 0.45);
+}
+
+/* A08: Finds search and rows use Calm theme tokens instead of hardcoded dark navy rgba(). */
+.app-shell-v2[data-calm='true'] .finds-search {
+  min-height: 44px;
+  background: var(--calm-solid);
+  border-color: var(--calm-edge);
+  color: var(--calm-ink);
+}
+.app-shell-v2[data-calm='true'] .finds-search svg {
+  stroke: var(--calm-secondary);
+}
+.app-shell-v2[data-calm='true'] .finds-search input {
+  color: var(--calm-ink);
+}
+.app-shell-v2[data-calm='true'] .finds-search input::placeholder {
+  color: var(--calm-secondary);
+  opacity: 0.9;
+}
+.app-shell-v2[data-calm='true'] .find-row {
+  background: var(--calm-solid);
+  border-color: var(--calm-line);
+}
+.app-shell-v2[data-calm='true'] .find-row-track {
+  color: var(--calm-ink);
+}
+.app-shell-v2[data-calm='true'] .find-row-source {
+  color: var(--calm-secondary);
+}
+.app-shell-v2[data-calm='true'] .find-row-service {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 42%, transparent);
+  color: var(--accent);
+}
+.app-shell-v2[data-calm='true'] .find-row-more {
+  color: var(--calm-secondary);
+}
 
 /* ===== Home around one line of air, two doors and a dense choice
    (docs/DISCOVERY-DIRECTION-2026-09-13.md, owner's notes 14.09). The air is

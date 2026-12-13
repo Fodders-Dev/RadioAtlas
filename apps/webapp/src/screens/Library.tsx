@@ -1365,7 +1365,7 @@ export const Library = () => {
         </div>
       ) : null}
 
-      {!librarySearchQuery && !calmQueue && !selectedCollection ? (
+      {!librarySearchQuery && !calmQueue && !selectedCollection && !findsTabActive ? (
         <div className="library-header-actions library-quick-actions">
           {libraryShuffleStations.length ? (
             <button className="chip active" type="button" onClick={playLibraryShuffle}>

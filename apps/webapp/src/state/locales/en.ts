@@ -1423,6 +1423,7 @@ export const enDictionary = {
     "unsupportedTransport": "This stream format is not supported by the browser right now.",
     "streamUnavailable": "The stream is unavailable right now. Try another station.",
     "noPlayable": "No playable station in catalog",
+    "queueEnd": "End of queue — pick another station",
     "shareDialog": "Share dialog opened",
     "linkCopied": "Link copied",
     "shareOpened": "Share opened",
