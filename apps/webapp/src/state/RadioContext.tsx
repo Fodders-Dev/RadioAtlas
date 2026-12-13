@@ -1929,7 +1929,7 @@ export const RadioProvider = ({ children }: { children: ReactNode }) => {
       );
     }
 
-    const playFromQueue = async () => {
+    const playFromQueue = async (): Promise<'played' | 'end_of_queue' | 'exhausted'> => {
       const currentQueue = queueRef.current;
       const committedIndexIsValid =
         currentQueue.currentIndex >= 0 && currentQueue.currentIndex < currentQueue.items.length;
@@ -1937,7 +1937,7 @@ export const RadioProvider = ({ children }: { children: ReactNode }) => {
         currentQueue.items.length <= 0 ||
         !committedIndexIsValid
       ) {
-        return false;
+        return 'end_of_queue';
       }
 
       // A second Next while a source is buffering skips THAT source, instead
@@ -1948,7 +1948,7 @@ export const RadioProvider = ({ children }: { children: ReactNode }) => {
         ? currentQueue.items.findIndex((station) => station.stationuuid === pendingId)
         : -1;
       const effectiveIndex = pendingIndex >= 0 ? pendingIndex : currentQueue.currentIndex;
-      if (effectiveIndex >= currentQueue.items.length - 1) return false;
+      if (effectiveIndex >= currentQueue.items.length - 1) return 'end_of_queue';
       const from = effectiveIndex + 1;
       const remaining = currentQueue.items.slice(from);
       const walk = (queueWalkRef.current += 1);
@@ -1969,15 +1969,16 @@ export const RadioProvider = ({ children }: { children: ReactNode }) => {
           })
       });
 
-      return result !== 'exhausted';
+      return result === 'exhausted' ? 'exhausted' : 'played';
     };
 
     // Owner decision — NEVER jump to a random station. At the end of the queue
-    // (or on a lone live station) playNext is a no-op beyond a notice; the old
-    // playFromGlobalPool random-fallback is intentionally gone.
+    // (or on a lone live station) playNext is a no-op beyond an honest notice;
+    // the old playFromGlobalPool random-fallback is intentionally gone.
     void (async () => {
-      if (await playFromQueue()) return;
-      notify(t('toast.noPlayable'));
+      const outcome = await playFromQueue();
+      if (outcome === 'played') return;
+      notify(t(outcome === 'end_of_queue' ? 'toast.queueEnd' : 'toast.noPlayable'));
     })();
   };
 
