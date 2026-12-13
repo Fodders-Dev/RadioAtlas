@@ -219,9 +219,12 @@ test('calm globe: Лира is asked about the selected source in its own words',
   await expect.poll(async () => Number(await page.locator('.explorer-map').getAttribute('data-zoom'))).toBeCloseTo(6.1, 1);
   await page.locator('[data-ask-lira]').click();
   await expect(page.locator('[data-chat-sheet]')).toBeVisible();
-  await expect(page.locator('.chat-row').first()).toContainText(name);
+  await expect(page.locator('.chat-row--user')).toHaveCount(0);
+  expect(posted).toHaveLength(0);
+  await page.locator('[data-chat-sheet] [data-chat-prompts]').getByRole('button', { name: 'Что за станция?', exact: true }).click();
   await expect.poll(() => posted.length).toBe(1);
   expect(posted[0]).toContain(name);
+  await expect(page.locator('.chat-row').first()).toContainText(name);
   expect(await audioSrc(page), 'asking never starts audio').toBeNull();
   // Лира is a section: the nav stays reachable, and choosing «Глобус» there
   // leaves her the way it leaves any screen — the selected source is intact.
