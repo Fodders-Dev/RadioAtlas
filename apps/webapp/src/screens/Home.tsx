@@ -38,6 +38,7 @@ import { useTasteCandidatePool } from '../lib/useTasteCandidatePool';
 import { AppScreenSkeleton } from '../components/AppScreenSkeleton';
 import { AirBlock } from '../components/AirBlock';
 import { CALM_PREVIEW } from '../lib/calmPreview';
+import { isMusicShowcaseStation } from '../lib/musicShowcaseFilter';
 import { CalmHomeStartup } from './CalmHomeStartup';
 const CalmHome = lazy(() => import('./CalmHome').then(module => ({ default: module.CalmHome })));
 import { HomeHeroCard, HomeRail, HomeResumeStrip } from './homeCards';
@@ -1122,13 +1123,30 @@ export const Home = () => {
     : secondaryRailsBase;
 
   if (CALM_PREVIEW) {
-    const calmStation = surfaceFeed?.hero.station;
-    if (!calmStation) {
+    const rawHero = surfaceFeed?.hero.station;
+    if (!rawHero) {
       return <CalmHomeStartup loading={summaryLoading} error={Boolean(summaryError)} onRetry={() => { void refreshSummary(Date.now(), { forceNetwork: true }); }} onSearch={() => openSearch('')} />;
     }
+    const rawDiscovery = [
+      ...(summary?.aroundTheWorld?.stations || []),
+      ...(summary?.countrySpotlight?.stations || []),
+      ...(summary?.catalogPool || []),
+      ...(summary?.moodRails || []).flatMap((rail) => rail.stations),
+      ...(summary?.trending || []),
+      ...(summary?.topVoted || [])
+    ];
+    const curatedDiscovery = rawDiscovery.filter((item) => isMusicShowcaseStation(item));
+    const hasPersonalResume = Boolean(resumeModule?.stations.length);
+    const rawLeadStations = hasPersonalResume
+      ? resumeModule!.stations
+      : (leadRail?.stations || []).filter((item) => isMusicShowcaseStation(item));
+    const calmStation =
+      hasPersonalResume || isMusicShowcaseStation(rawHero)
+        ? rawHero
+        : rawLeadStations[0] || curatedDiscovery[0] || rawHero;
     return <Suspense fallback={<CalmHomeStartup loading error={false} onRetry={() => { void refreshSummary(Date.now(), { forceNetwork: true }); }} onSearch={() => openSearch('')} />}><CalmHome station={calmStation}
-      stations={resumeModule?.stations.length ? resumeModule.stations : leadRail?.stations || []}
-      discoveryStations={[...(summary?.aroundTheWorld?.stations || []), ...(summary?.countrySpotlight?.stations || []), ...(summary?.catalogPool || []), ...(summary?.moodRails || []).flatMap(rail => rail.stations), ...(summary?.trending || []), ...(summary?.topVoted || [])]}
+      stations={rawLeadStations.length ? rawLeadStations : (leadRail?.stations || [])}
+      discoveryStations={curatedDiscovery.length ? curatedDiscovery : rawDiscovery}
       moodRails={summary?.moodRails || []}
       onPlay={handlePlayStation} onSearch={openSearch} /></Suspense>;
   }

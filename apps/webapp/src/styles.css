@@ -11566,6 +11566,96 @@ button.player-dock-status-pill:active {
   color: var(--muted);
 }
 
+.finds-service-bar {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(17, 25, 38, 0.42);
+  border: 1px solid rgba(236, 247, 255, 0.08);
+}
+
+.finds-service-bar-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.finds-service-bar-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  color: var(--text);
+}
+
+.finds-service-bar-hint {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.finds-service-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 240, 234, 0.36);
+  background: rgba(148, 240, 234, 0.14);
+  color: var(--accent);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.finds-service-toggle svg {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 150ms ease;
+}
+
+.finds-service-toggle[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+
+.finds-service-bar-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.finds-service-chip {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(236, 247, 255, 0.14);
+  background: rgba(17, 25, 38, 0.55);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.finds-service-chip.is-active {
+  background: rgba(148, 240, 234, 0.18);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 .finds-list {
   display: grid;
   /* ⚠ `minmax(0, 1fr)`, NOT the default implicit column. A grid's automatic
@@ -11653,7 +11743,6 @@ button.player-dock-status-pill:active {
   text-overflow: ellipsis;
 }
 
-.find-row-service,
 .find-row-more {
   width: 44px;
   height: 44px;
@@ -11666,12 +11755,35 @@ button.player-dock-status-pill:active {
 
 /* The one way out of the app, and it names where it goes. */
 .find-row-service {
+  width: auto;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 10px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  white-space: nowrap;
+  border-radius: 12px;
+  cursor: pointer;
   background: rgba(148, 240, 234, 0.13);
   border: 1px solid rgba(148, 240, 234, 0.4);
   color: var(--accent);
-  font-size: 14px;
-  font-weight: 800;
-  letter-spacing: -0.3px;
+  font-size: 12px;
+  font-weight: 740;
+  letter-spacing: -0.1px;
+}
+
+.find-row-service svg {
+  width: 13px;
+  height: 13px;
+  flex: 0 0 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .find-row-more {

@@ -1,6 +1,9 @@
 import { memo, useMemo } from 'react';
 import { StationArtwork } from '../../components/StationArtwork';
 import { StationStatusBadge } from '../../components/StationStatusBadge';
+import { CALM_PREVIEW } from '../../lib/calmPreview';
+import { localizedCountry } from '../../lib/countryName';
+import { formatLocalizedStationTags } from '../../lib/musicShowcaseFilter';
 import { getStationBadgeState } from '../../lib/stationStatusBadge';
 import { normalizeStationName, stationLocation, stationTags } from '../../lib/stationUtils';
 import { useLibrary, usePlayback } from '../../state/RadioContext';
@@ -22,7 +25,7 @@ const SearchResultRowInner = ({
   sourceId,
   nowPlayingEnabled
 }: SearchResultRowProps) => {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const { playStation, player, shareStation } = usePlayback();
   const { toggleFavorite, isFavorite, playabilityProfile, stationHealthProfile } = useLibrary();
 
@@ -48,8 +51,22 @@ const SearchResultRowInner = ({
   const name = useMemo(() => normalizeStationName(station.name), [station.name]);
   // Anti-fabrication: pass '' as the fallback and test for truthiness, so an
   // unknown location omits the element instead of rendering «Неизвестно».
-  const location = useMemo(() => stationLocation(station, ''), [station]);
-  const tags = useMemo(() => stationTags(station, ''), [station]);
+  const location = useMemo(() => {
+    if (!CALM_PREVIEW) return stationLocation(station, '');
+    const country = localizedCountry(station, locale);
+    const state = station.state?.trim() || '';
+    if (state && country && state.toLowerCase() !== country.toLowerCase()) {
+      return `${state}, ${country}`;
+    }
+    return country || state || '';
+  }, [locale, station]);
+  const tags = useMemo(
+    () =>
+      CALM_PREVIEW
+        ? formatLocalizedStationTags(station.tags, locale, 3, station.name).join(' · ')
+        : stationTags(station, ''),
+    [locale, station]
+  );
   const bitrate = station.bitrate || 0;
 
   const playLabel = isAudible ? t('common.pause') : t('common.play');

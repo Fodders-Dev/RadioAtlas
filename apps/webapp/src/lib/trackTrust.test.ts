@@ -258,5 +258,20 @@ describe('normalizeTrustedTrackTitle — real shop-window titles', () => {
         )
       ).toBeNull();
     });
+
+    it('strips broadcaster promo tails while preserving the real song title (Classic Vinyl HD / WALM)', () => {
+      expect(
+        normalizeTrustedTrackTitle(
+          'Lotus Land by Andre Kostelanetz & His Orchestra - Classic Vinyl on walmradio.com',
+          at('Classic Vinyl HD')
+        )
+      ).toBe('Lotus Land by Andre Kostelanetz & His Orchestra');
+      expect(
+        normalizeTrustedTrackTitle('Кино - Группа крови (radiorecord.ru)', at('Radio Record'))
+      ).toBe('Кино - Группа крови');
+      expect(
+        normalizeTrustedTrackTitle('Boards of Canada - Roygbiv | Listen live on chill.fm', at('Chill FM'))
+      ).toBe('Boards of Canada - Roygbiv');
+    });
   });
 });

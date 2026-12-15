@@ -44,6 +44,7 @@ test('the track row opens every music service plus copy', async ({ page }) => {
     'VK Музыка',
     'Spotify',
     'SoundCloud',
+    'YouTube Music',
     'YouTube',
     'Копировать трек'
   ]);

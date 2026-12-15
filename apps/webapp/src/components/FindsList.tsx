@@ -1,8 +1,18 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { buildMusicServiceLinks, type MusicServiceId } from '../lib/musicServiceLinks';
+import {
+  buildMusicServiceLinks,
+  MUSIC_SERVICE_UI_ORDER,
+  SERVICE_MONOGRAM,
+  SERVICE_SHORT_LABELS,
+  type MusicServiceId
+} from '../lib/musicServiceLinks';
 import { filterFinds, groupFinds, monthGroupLabel, type FindGroup } from '../lib/findGroups';
-import { readPreferredMusicService, writePreferredMusicService } from '../lib/preferredMusicService';
+import {
+  PREFERRED_MUSIC_SERVICE_EVENT,
+  readPreferredMusicService,
+  writePreferredMusicService
+} from '../lib/preferredMusicService';
 import { openLinkOrFallback, triggerHaptic } from '../lib/telegram';
 import { useDialog } from '../lib/useDialog';
 import { useLocale } from '../state/LocaleContext';
@@ -41,16 +51,6 @@ type FindsListProps = {
   finds: TrackHistoryItem[];
   onRemove: (id: string) => void;
   selectedFindId?: string | null;
-};
-
-/** Two letters is enough to tell six services apart, and owes nobody a licence. */
-const SERVICE_MONOGRAM: Record<MusicServiceId, string> = {
-  yandex: 'ЯМ',
-  zvuk: 'ЗВ',
-  vk: 'VK',
-  spotify: 'SP',
-  soundcloud: 'SC',
-  youtube: 'YT'
 };
 
 const KebabGlyph = () => (
@@ -107,6 +107,7 @@ export const FindsList = ({ finds, onRemove, selectedFindId = null }: FindsListP
   const { t, locale } = useLocale();
   const [query, setQuery] = useState('');
   const [preferred, setPreferred] = useState<MusicServiceId | null>(null);
+  const [serviceBarOpen, setServiceBarOpen] = useState(false);
   // Which find is waiting on a service choice, and whether that choice is a
   // one-off («открыть в другом сервисе») or the first-ever pick that gets kept.
   const [picking, setPicking] = useState<{ find: TrackHistoryItem; remember: boolean } | null>(null);
@@ -184,7 +185,14 @@ export const FindsList = ({ finds, onRemove, selectedFindId = null }: FindsListP
   // Read once on mount rather than during render: `localStorage` can throw, and
   // a render that throws in a private window would take the whole tab down.
   useEffect(() => {
-    setPreferred(readPreferredMusicService());
+    const sync = () => setPreferred(readPreferredMusicService());
+    sync();
+    window.addEventListener(PREFERRED_MUSIC_SERVICE_EVENT, sync);
+    window.addEventListener('storage', sync);
+    return () => {
+      window.removeEventListener(PREFERRED_MUSIC_SERVICE_EVENT, sync);
+      window.removeEventListener('storage', sync);
+    };
   }, []);
 
   useEffect(() => {
@@ -336,7 +344,16 @@ export const FindsList = ({ finds, onRemove, selectedFindId = null }: FindsListP
             : t('finds.chooseService')
         }
       >
-        <span aria-hidden="true">{preferred ? SERVICE_MONOGRAM[preferred] : '♪'}</span>
+        {preferred ? (
+          <>
+            <span aria-hidden="true">{SERVICE_SHORT_LABELS[preferred]}</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M7 17 17 7M9 7h8v8" />
+            </svg>
+          </>
+        ) : (
+          <span aria-hidden="true">♪</span>
+        )}
       </button>
       <button
         className="find-row-more"
@@ -372,6 +389,52 @@ export const FindsList = ({ finds, onRemove, selectedFindId = null }: FindsListP
           data-finds-search
         />
       </label>
+
+      <div className="finds-service-bar" data-finds-service-bar>
+        <div className="finds-service-bar-head">
+          <span className="finds-service-bar-label">{t('finds.defaultServiceBar')}</span>
+          {preferred ? (
+            <button
+              type="button"
+              className="finds-service-toggle"
+              data-finds-service-toggle
+              aria-expanded={serviceBarOpen}
+              onClick={() => setServiceBarOpen((open) => !open)}
+            >
+              <span>{SERVICE_SHORT_LABELS[preferred]}</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </button>
+          ) : (
+            <span className="finds-service-bar-hint">{t('finds.defaultServiceHint')}</span>
+          )}
+        </div>
+        {(!preferred || serviceBarOpen) ? (
+          <div className="finds-service-bar-chips" role="group" aria-label={t('finds.defaultServiceBar')}>
+            {MUSIC_SERVICE_UI_ORDER.map((service) => {
+              const active = preferred === service;
+              return (
+                <button
+                  key={service}
+                  type="button"
+                  className={`finds-service-chip${active ? ' is-active' : ''}`}
+                  data-finds-default-service={service}
+                  aria-pressed={active}
+                  onClick={() => {
+                    writePreferredMusicService(service);
+                    setPreferred(service);
+                    setServiceBarOpen(false);
+                    triggerHaptic();
+                  }}
+                >
+                  <span>{SERVICE_SHORT_LABELS[service]}</span>
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
+      </div>
 
       {notice ? (
         <div className="library-inline-toast" role="status">
@@ -426,20 +489,27 @@ export const FindsList = ({ finds, onRemove, selectedFindId = null }: FindsListP
           onClose={() => setPicking(null)}
         >
           <div className="finds-overlay-list">
-            {buildMusicServiceLinks(picking.find.track).map((link) => (
-              <button
-                key={link.service}
-                className="finds-overlay-option"
-                type="button"
-                data-find-service-option={link.service}
-                onClick={() => chooseService(link.service)}
-              >
-                <span className="finds-overlay-mono" aria-hidden="true">
-                  {SERVICE_MONOGRAM[link.service]}
-                </span>
-                <span>{link.label}</span>
-              </button>
-            ))}
+            {(() => {
+              const links = buildMusicServiceLinks(picking.find.track);
+              const byId = new Map(links.map((item) => [item.service, item]));
+              const ordered = MUSIC_SERVICE_UI_ORDER.map((id) => byId.get(id)).filter(
+                (item): item is NonNullable<typeof item> => Boolean(item)
+              );
+              return ordered.map((link) => (
+                <button
+                  key={link.service}
+                  className="finds-overlay-option"
+                  type="button"
+                  data-find-service-option={link.service}
+                  onClick={() => chooseService(link.service)}
+                >
+                  <span className="finds-overlay-mono" aria-hidden="true">
+                    {SERVICE_MONOGRAM[link.service]}
+                  </span>
+                  <span>{t(`finds.services.${link.service}`)}</span>
+                </button>
+              ));
+            })()}
           </div>
         </FindOverlay>
       ) : null}

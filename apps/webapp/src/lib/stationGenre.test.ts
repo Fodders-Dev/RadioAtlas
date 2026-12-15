@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GENRE_SLUGS, stationGenreSlug } from './stationGenre';
+import { GENRE_SLUGS, stationGenreFamily, stationGenreSlug } from './stationGenre';
 
 const station = (tags: string, name = 'Some Station') =>
   ({ name, tags, url_resolved: '', url: '', homepage: '' }) as never;
@@ -85,5 +85,13 @@ describe('stationGenreSlug', () => {
       expect(slug).not.toBeNull();
       expect(slugs.has(slug as string)).toBe(true);
     }
+  });
+
+  it('maps Classic Vinyl HD (beautiful music, big band, swing, orchestra) to classical/jazz rather than pop', () => {
+    expect(stationGenreFamily(station('Beautiful music, Big band, classic hits', 'Classic Vinyl HD'))).toBe(
+      'classical'
+    );
+    expect(stationGenreFamily(station('Big band, swing, classic hits', 'Swing Vinyl'))).toBe('jazz');
+    expect(stationGenreFamily(station('orchestra, orchestral', 'Symphony Hall'))).toBe('classical');
   });
 });

@@ -15,6 +15,8 @@ import { getProxiedAssetUrl } from '../lib/assetUrl';
 import { StationArtwork } from './StationArtwork';
 import type { StationLite } from '../types';
 import { localizedCountry } from '../lib/countryName';
+import { formatLocalizedStationTags } from '../lib/musicShowcaseFilter';
+import { normalizeStationName } from '../lib/stationUtils';
 import { liraOpeningLine, liraOpeningPieces, liraOpeningStations } from '../lib/liraOpening';
 import {
   captureChatSessionGuard,
@@ -736,8 +738,15 @@ export const ChatSheet = ({ open, onClose, prompt }: ChatSheetProps) => {
                         <StationArtwork station={card.station} size="sm" className="chat-station-art" />
                         <span className="chat-station-copy">
                           <small className="chat-station-note">{card.note}</small>
-                          <strong>{card.station.name}</strong>
-                          <small>{[localizedCountry(card.station, locale), card.station.tags.split(',').slice(0, 2).map((tag) => tag.trim()).filter(Boolean).join(' · ')].filter(Boolean).join(' · ')}</small>
+                          <strong>{normalizeStationName(card.station.name)}</strong>
+                          <small>
+                            {[
+                              localizedCountry(card.station, locale),
+                              formatLocalizedStationTags(card.station.tags, locale, 2, card.station.name).join(' · ')
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </small>
                         </span>
                         <span className="chat-station-play" aria-hidden="true">
                           {player.current?.stationuuid === card.station.stationuuid && player.isPlaying ? (
@@ -869,9 +878,12 @@ export const ChatSheet = ({ open, onClose, prompt }: ChatSheetProps) => {
                           className="chat-station-art"
                         />
                         <span className="chat-station-copy">
-                          <strong>{station.name}</strong>
+                          <strong>{normalizeStationName(station.name)}</strong>
                           <small>
-                            {[localizedCountry(station, locale), station.tags.slice(0, 2).join(' · ')]
+                            {[
+                              localizedCountry(station, locale),
+                              formatLocalizedStationTags(station.tags.join(','), locale, 2, station.name).join(' · ')
+                            ]
                               .filter(Boolean)
                               .join(' · ')}
                           </small>

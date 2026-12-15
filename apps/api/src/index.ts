@@ -130,6 +130,8 @@ const ALLOWED_ORIGINS_RAW = process.env.ALLOWED_ORIGINS || '';
 // falls back to them because the boot assertion below refuses to start
 // with an empty ALLOWED_ORIGINS when NODE_ENV=production.
 const DEV_DEFAULT_ALLOWED_ORIGINS = [
+  'http://localhost:3000',
+  'http://127.0.0.1:3000',
   'http://localhost:5173',
   'http://localhost:5174',
   'http://127.0.0.1:5173',
@@ -488,7 +490,16 @@ const fetchFromEndpoint = async (
 
 const readCatalogArtifact = async (mode: 'fast' | 'full') => {
   const target = mode === 'fast' ? CATALOG_ARTIFACT_FAST_URL : CATALOG_ARTIFACT_FULL_URL;
-  const raw = await readFile(target, 'utf8');
+  let raw: string;
+  try {
+    raw = await readFile(target, 'utf8');
+  } catch (error) {
+    if (mode === 'full') {
+      raw = await readFile(CATALOG_ARTIFACT_FAST_URL, 'utf8');
+    } else {
+      throw error;
+    }
+  }
   const parsed = JSON.parse(raw) as Station[];
   return applyCuratedOverlay(
     parsed.map(normalizeStation).filter((station) => Boolean(station.url_resolved))

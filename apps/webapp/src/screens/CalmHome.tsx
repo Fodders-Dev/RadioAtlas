@@ -5,9 +5,14 @@ import { useCatalog } from '../state/CatalogContext';
 import { useLibrary, usePlayback, useShell } from '../state/RadioContext';
 import { useLocale } from '../state/LocaleContext';
 import { isAiAssistantEnabled } from '../lib/aiChat';
-import { formatCountryLabel, normalizeStationName } from '../lib/stationUtils';
+import { normalizeStationName } from '../lib/stationUtils';
 import { calmGenreGroups } from '../lib/calmDiscoveries';
 import { stationGenreFamily, type GenreFamily } from '../lib/stationGenre';
+import {
+  formatLocalizedStationTags,
+  isMusicShowcaseStation,
+  scoreMusicShowcaseStation
+} from '../lib/musicShowcaseFilter';
 import type { ShelfSnapshot } from './CalmCatalogShelf';
 import { CalmBrowseSheet } from './CalmBrowseSheet';
 import { CalmPoster } from './CalmPoster';
@@ -19,7 +24,12 @@ import { CalmSourceSheet } from './CalmSourceSheet';
 import { CalmStoriesSheet } from './CalmStoriesSheet';
 import { CalmStationRow } from './CalmStationRow';
 import { CalmDiscoveryStage } from './CalmDiscoveryStage';
+import { prewarmStations } from '../lib/streamPrewarm';
+import { resolveNowPlayingTrust } from '../lib/trackTrust';
+import { MUSIC_SERVICE_UI_ORDER, SERVICE_SHORT_LABELS } from '../lib/musicServiceLinks';
+import { useTrackServiceOpener } from '../components/TrackServiceMenu';
 import { buildStories, storyStations, topCountries, type CalmStory } from './calmStories';
+import { diversifyCalmPoolByCountry } from './calmHomeStations';
 import './calm-home-wave.css';
 
 // Home starts with one clear offer and one size-paged live catalogue; deeper
@@ -72,9 +82,10 @@ const CalmHomePoster = ({ story, word, lead = false }: { story: CalmStory; word?
 export function CalmHome({ station, stations, discoveryStations, moodRails, onPlay, onSearch }: Props) {
   const { t, locale } = useLocale();
   const { summary } = useCatalog();
-  const { player, nowPlaying, queue, playNext, playPrevious, playStation } = usePlayback();
+  const { player, nowPlaying, nowPlayingStatus, copyTrack, queue, playNext, playPrevious, playStation } = usePlayback();
   const { trackHistory, knownStations, favorites, recent, playbackHistory, isStationHiddenFromRecommendations, isFavorite, toggleFavorite } = useLibrary();
   const { setActiveSection, openLibraryTab, homeState, setGlobeFocusRegionId, setSkinLabOpen, requestChat } = useShell();
+  const { preferredService, preferredShortLabel, selectDefaultService, openTrackInService, pickerModal } = useTrackServiceOpener();
   const [discovery] = useState(() => resumeDiscovery(homeState.sessionSeed));
   useLayoutEffect(() => {
     window.scrollTo({ top: discovery.scrollY || 0, behavior: 'instant' });
@@ -83,14 +94,42 @@ export function CalmHome({ station, stations, discoveryStations, moodRails, onPl
 
   // Frozen for the visit: play, save and capture never reshuffle the offers.
   const [visit] = useState(() => {
-    const pool = dedupe([station, ...stations, ...discoveryStations])
+    const basePool = dedupe([station, ...stations, ...discoveryStations])
       .filter((s) => !isStationHiddenFromRecommendations(s.stationuuid) && s.lastcheckok !== 0);
-    const rails = moodRails.map((rail) => ({ ...rail, stations: rail.stations.filter((s) => !isStationHiddenFromRecommendations(s.stationuuid) && s.lastcheckok !== 0) }));
+    const musicPool = basePool.filter((s) => isMusicShowcaseStation(s));
+    const rawPool = musicPool.length >= 4 ? musicPool : basePool;
+    const stationIsGolden =
+      rawPool[0]?.stationuuid === station.stationuuid &&
+      isMusicShowcaseStation(station) &&
+      Boolean(stationGenreFamily(station));
+    let pool = rawPool;
+    if (!stationIsGolden && rawPool.length > 1) {
+      const bestLead = [...rawPool]
+        .filter((candidate) => Boolean(stationGenreFamily(candidate)))
+        .sort((a, b) => scoreMusicShowcaseStation(b) - scoreMusicShowcaseStation(a))[0]
+        ?? [...rawPool].sort((a, b) => scoreMusicShowcaseStation(b) - scoreMusicShowcaseStation(a))[0];
+      if (bestLead && bestLead.stationuuid !== rawPool[0]?.stationuuid) {
+        pool = [bestLead, ...rawPool.filter((item) => item.stationuuid !== bestLead.stationuuid)];
+      }
+    }
+    pool = diversifyCalmPoolByCountry(pool);
+    const pickedStation = pool[0] ?? station;
+    const rails = moodRails.map((rail) => {
+      const visible = rail.stations.filter((s) => !isStationHiddenFromRecommendations(s.stationuuid) && s.lastcheckok !== 0);
+      const curated = visible.filter((s) => isMusicShowcaseStation(s));
+      return { ...rail, stations: curated.length ? curated : visible };
+    });
     const stories = buildStories(pool, rails);
     const lead = stories[0];
     const leadStations = lead ? storyStations(lead, pool, rails) : [];
+    const aroundCandidates = summary?.aroundTheWorld?.stations.filter((s) => s.lastcheckok !== 0) || [];
+    const aroundMusic = aroundCandidates.filter((s) => isMusicShowcaseStation(s));
+    const aroundList = (aroundMusic.length ? aroundMusic : aroundCandidates).slice(
+      0,
+      typeof window !== 'undefined' && window.innerWidth >= 600 ? 6 : 3
+    );
     return {
-      station,
+      station: pickedStation,
       pool,
       rails,
       stories,
@@ -100,14 +139,15 @@ export function CalmHome({ station, stations, discoveryStations, moodRails, onPl
       storySources: leadStations,
       starters: leadStations.slice(0, typeof window !== 'undefined' && window.innerWidth >= 600 ? 3 : 2),
       countries: topCountries(pool, typeof window !== 'undefined' && window.innerWidth >= 600 ? 6 : 3),
-      around: summary?.aroundTheWorld && summary.aroundTheWorld.stations.length ? { label: summary.aroundTheWorld.label, stations: summary.aroundTheWorld.stations.filter((s) => s.lastcheckok !== 0).slice(0, typeof window !== 'undefined' && window.innerWidth >= 600 ? 6 : 3) } : null,
+      around: summary?.aroundTheWorld && aroundList.length ? { label: summary.aroundTheWorld.label, stations: aroundList } : null,
       genres: calmGenreGroups(pool).slice(0, typeof window !== 'undefined' && window.innerWidth >= 900 ? 12 : 8),
-      finds: trackHistory.slice(0, 2)
+      finds: trackHistory.slice(0, 3)
     };
   });
   const [sheet, setSheet] = useState<Sheet>(null);
   const [source, setSource] = useState<StationLite | null>(null);
   const [allStories, setAllStories] = useState(false);
+  const [homeServiceBarOpen, setHomeServiceBarOpen] = useState(false);
   useEffect(() => () => { discovery.scrollY = window.scrollY; }, [discovery]);
 
   // The choice: the visit's pool, the listener's own stations first, and the
@@ -170,13 +210,31 @@ export function CalmHome({ station, stations, discoveryStations, moodRails, onPl
       : listenerStatus === 'buffering'
         ? t('journal.feedConnecting')
         : t('journal.nowPaused');
-  const liveTrack = onAir && nowPlaying ? nowPlaying.trim() : '';
+  const liveTrust = resolveNowPlayingTrust({
+    station: offer,
+    track: nowPlaying,
+    metadataStatus: nowPlayingStatus,
+    playerStatus: player.status,
+    failure: player.failure
+  });
+  const liveTrack = onAir && liveTrust.track ? liveTrust.track : '';
+  const liveTrackSaved = Boolean(
+    liveTrack && trackHistory.some((item) => item.stationId === offer.stationuuid && item.track === liveTrack)
+  );
   const queueIndex = listener ? queue.items.findIndex((item) => item.stationuuid === listener.stationuuid) : -1;
   const queueOwnsListener = queueIndex >= 0;
   const stageDeck = queueOwnsListener ? queue.items : visit.pool;
   const stageIndex = queueOwnsListener ? queueIndex : Math.max(0, stageDeck.findIndex((item) => item.stationuuid === offer.stationuuid));
   const stageNext = stageDeck.slice(stageIndex + 1, stageIndex + 4);
   const stageHasNext = stageIndex >= 0 && stageIndex < stageDeck.length - 1;
+  const stageNextFirstId = stageNext[0]?.stationuuid ?? '';
+  const stageNextSecondId = stageNext[1]?.stationuuid ?? '';
+  const offerId = offer.stationuuid;
+  useEffect(() => {
+    const activePlayback = onAir || listenerStatus === 'buffering';
+    const targets = activePlayback ? stageNext.slice(0, 3) : [offer, ...stageNext.slice(0, 2)];
+    prewarmStations(targets, { activePlayback });
+  }, [listenerStatus, offer, offerId, onAir, stageNext, stageNextFirstId, stageNextSecondId]);
   const stagePrevious = stageIndex > 0;
   const historyIndex = playbackHistory.map((item) => item.stationuuid).lastIndexOf(offer.stationuuid);
   const canGoPrevious = queueOwnsListener && queue.sourceId !== 'history'
@@ -209,9 +267,10 @@ export function CalmHome({ station, stations, discoveryStations, moodRails, onPl
     const currentOnAir = current && player.current?.stationuuid === s.stationuuid && player.isPlaying && !player.pending;
     const name = normalizeStationName(s.name);
     const family = stationGenreFamily(s);
+    const fallbackTag = family ? t(`mapExplorer.families.${family}`) : (formatLocalizedStationTags(s.tags, locale, 1, s.name)[0] ?? '');
     const meta = current
       ? listenerStatusLabel
-      : [localizedCountry(s, locale), family ? t(`mapExplorer.families.${family}`) : ''].filter(Boolean).join(' · ');
+      : [localizedCountry(s, locale), fallbackTag].filter(Boolean).join(' · ');
     const actionLabel = current
       ? `${player.status === 'error' ? t('dock.retry') : currentOnAir ? t('common.pause') : t('common.play')}: ${name}`
       : t('journal.playStation', { name });
@@ -237,7 +296,7 @@ export function CalmHome({ station, stations, discoveryStations, moodRails, onPl
   return <div className="calm-home calm-journal" data-calm-home>
     {sheet?.kind === 'trail' && <CalmBrowseSheet title={sheet.title} kicker={t('journal.crossroads.kicker')} query={sheet.query} picks={sheet.picks} cache={discovery.shelves} source="home-trail" onPlay={onPlay} onSource={setSource} onClose={() => setSheet(null)} />}
     {sheet?.kind === 'story' && <CalmBrowseSheet title={storyTitle(sheet.story)} kicker={storyKicker(sheet.story)} copy={storyCopy(sheet.story)} art={sheet.story.art} word={storyWord(sheet.story)} query={sheet.story.query} picks={storyStations(sheet.story, visit.pool, visit.rails)} queue={storyStations(sheet.story, visit.pool, visit.rails)} cache={discovery.shelves} source={`home-story-${sheet.story.id}`} onPlay={onPlay} onSource={setSource} onClose={() => setSheet(null)} />}
-    {sheet?.kind === 'country' && <CalmBrowseSheet title={formatCountryLabel(sheet.country)} kicker={t('journal.mapTitle')} query={{ country: sheet.country }} picks={visit.pool.filter((s) => s.country.trim() === sheet.country)} cache={discovery.shelves} source="home-country" onPlay={onPlay} onSource={setSource} onClose={() => setSheet(null)} />}
+    {sheet?.kind === 'country' && <CalmBrowseSheet title={localizedCountry({ country: sheet.country }, locale)} kicker={t('journal.mapTitle')} query={{ country: sheet.country }} picks={visit.pool.filter((s) => s.country.trim() === sheet.country)} cache={discovery.shelves} source="home-country" onPlay={onPlay} onSource={setSource} onClose={() => setSheet(null)} />}
     {sheet?.kind === 'genre' && <CalmBrowseSheet title={t(`calm.directions.${sheet.id}.eyebrow`)} kicker={t('journal.genresTitle')} query={{ tag: sheet.query }} picks={sheet.stations} cache={discovery.shelves} source="home-genre" onPlay={onPlay} onSource={setSource} onClose={() => setSheet(null)} />}
     {source && <CalmSourceSheet station={source} onClose={() => setSource(null)} onPlay={(s) => {
       const queuedIndex = queue.items.findIndex((item) => item.stationuuid === s.stationuuid);
@@ -245,11 +304,26 @@ export function CalmHome({ station, stations, discoveryStations, moodRails, onPl
       else onPlay(s, [s], 'home-source');
     }} />}
     {allStories && <CalmStoriesSheet stories={visit.stories} onSelect={(story) => setSheet({ kind: 'story', story })} onClose={() => setAllStories(false)} />}
+    {pickerModal}
 
     <header className="calm-journal-heading">
       <h1>{t('journal.heading')}</h1>
       <div>
-        <button className="calm-icon calm-glass" aria-label={t('journal.search')} onClick={() => onSearch('')}><Icon d="M21 21l-5-5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0" /></button>
+        <button className="calm-search-pill calm-glass" data-calm-search-trigger aria-label={t('journal.search')} onClick={() => onSearch('')}>
+          <Icon d="M21 21l-5-5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0" />
+          <span>{t('journal.search')}</span>
+        </button>
+        {trackHistory.length > 0 && (
+          <button
+            className="calm-finds-pill calm-glass"
+            data-calm-finds-jump
+            aria-label={`${t('journal.findsTitle')}: ${trackHistory.length}`}
+            onClick={() => openLibrary('tracks')}
+          >
+            <Icon d="M6 3h12v18l-6-4-6 4V3Z" />
+            <span>{trackHistory.length}</span>
+          </button>
+        )}
         <button className="calm-icon calm-glass" aria-label={t('journal.appearance')} onClick={() => setSkinLabOpen(true)}><Icon d="M12 3a9 9 0 1 0 0 18c3 0 1-3 3-4s6 1 6-5a9 9 0 0 0-9-9M7 8h.01M12 6h.01M17 9h.01M6 13h.01" /></button>
       </div>
     </header>
@@ -262,6 +336,8 @@ export function CalmHome({ station, stations, discoveryStations, moodRails, onPl
       country={localizedCountry(offer, locale)}
       details={[offer.state.trim(), offerFamily ? t(`mapExplorer.families.${offerFamily}`) : ''].filter(Boolean).join(' · ')}
       track={liveTrack}
+      trackSaved={liveTrackSaved}
+      trackServiceLabel={preferredShortLabel ? t('journal.openTrackInNamed', { service: preferredShortLabel }) : undefined}
       favorite={isFavorite(offer.stationuuid)}
       isPlaying={onAir}
       canRetry={listenerStatus === 'error'}
@@ -294,6 +370,18 @@ export function CalmHome({ station, stations, discoveryStations, moodRails, onPl
       onToggleFavorite={() => toggleFavorite(offer)}
       onDiscover={openNewDeck}
       onSource={() => setSource(offer)}
+      onCatchTrack={() => {
+        void copyTrack();
+      }}
+      onOpenTrackService={() =>
+        openTrackInService(liveTrack, {
+          onBeforeOpen: () => {
+            if (!liveTrackSaved) {
+              void copyTrack();
+            }
+          }
+        })
+      }
     />
       {stories.length > 0 && <section className="calm-section calm-home-moods" data-calm-stories>
           <div className="calm-heading"><h2>{t('journal.moods')}</h2><button className="calm-text" data-calm-stories-all onClick={() => setAllStories(true)}>{t('journal.moodsMore')} <Icon d={ARROW} /></button></div>
@@ -321,6 +409,131 @@ export function CalmHome({ station, stations, discoveryStations, moodRails, onPl
         </section>
       </div>
     </div>
+
+    <section className="calm-section calm-home-finds" data-calm-personal>
+      <div className="calm-heading">
+        <h2>{t('journal.findsTitle')}</h2>
+        <button className="calm-text" onClick={() => openLibrary('tracks')}>
+          {trackHistory.length > 0 ? `${t('journal.findsAll')} · ${trackHistory.length}` : t('home.seeAll')} <Icon d={ARROW} />
+        </button>
+      </div>
+
+      <div className="calm-home-services" data-calm-home-services role="group" aria-label={t('finds.defaultServiceBar')}>
+        <div className="calm-home-services-head">
+          <span className="calm-home-services-label">{t('finds.defaultServiceBar')}</span>
+          {preferredService ? (
+            <button
+              type="button"
+              className="calm-home-service-toggle"
+              data-home-service-toggle
+              aria-expanded={homeServiceBarOpen}
+              onClick={() => setHomeServiceBarOpen((open) => !open)}
+            >
+              <span>{SERVICE_SHORT_LABELS[preferredService]}</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </button>
+          ) : null}
+        </div>
+        {(!preferredService || homeServiceBarOpen) ? (
+          <div className="calm-home-services-chips">
+            {MUSIC_SERVICE_UI_ORDER.map((service) => (
+              <button
+                key={service}
+                type="button"
+                className={`calm-home-service-chip${preferredService === service ? ' is-active' : ''}`}
+                data-home-default-service={service}
+                aria-pressed={preferredService === service}
+                onClick={() => {
+                  selectDefaultService(service);
+                  setHomeServiceBarOpen(false);
+                }}
+              >
+                {SERVICE_SHORT_LABELS[service]}
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </div>
+
+      {visit.finds.length > 0 ? (
+        <div className="calm-saved-finds-list">
+          {visit.finds.map((find) => {
+            const findSource = knownStations.find((s) => s.stationuuid === find.stationId);
+            return (
+              <article className="calm-saved-find" key={find.id} data-home-find={find.id}>
+                <Icon d="M6 3h12v18l-6-4-6 4V3Z" />
+                <div className="calm-saved-find-copy">
+                  <strong>{find.track}</strong>
+                  <small>
+                    {find.stationName}
+                    {findSource ? (
+                      <>
+                        {' · '}
+                        <button
+                          type="button"
+                          className="calm-saved-find-source-btn"
+                          onClick={() => setSource(findSource)}
+                        >
+                          {t('journal.backToSource')}
+                        </button>
+                      </>
+                    ) : null}
+                  </small>
+                </div>
+                <div className="calm-saved-find-actions">
+                  <button
+                    type="button"
+                    className="calm-saved-find-open"
+                    data-home-find-open={find.id}
+                    aria-label={
+                      preferredShortLabel
+                        ? t('finds.openInNamed', { service: preferredShortLabel })
+                        : t('finds.openInService')
+                    }
+                    onClick={() => openTrackInService(find.track)}
+                  >
+                    <span>{preferredShortLabel || 'YT Music'}</span>
+                    <Icon d="M7 17L17 7M9 7h8v8" />
+                  </button>
+                  {preferredService && (
+                    <button
+                      type="button"
+                      className="calm-saved-find-other"
+                      data-home-find-other={find.id}
+                      aria-label={t('finds.openInOther')}
+                      onClick={() => openTrackInService(find.track, { forcePicker: true })}
+                    >
+                      <span aria-hidden="true">⋯</span>
+                    </button>
+                  )}
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      ) : (
+        <button className="calm-teaser calm-find" type="button" onClick={() => openLibrary('tracks')}>
+          <Icon d="M6 3h12v18l-6-4-6 4V3Z" />
+          <span>
+            <strong>{t('journal.teaserTitle')}</strong>
+            <small>{t('journal.findsServicesHint')}</small>
+          </span>
+          <Icon d={ARROW} />
+        </button>
+      )}
+
+      {ai && (
+        <div className="calm-welcome" data-calm-lira-context>
+          <button className="calm-lira-line" onClick={() => requestChat()} data-calm-lira>
+            <span className="calm-lira-face" aria-hidden="true"><CalmLiraFace /></span>
+            <span><strong>{t('journal.liraName')}</strong><span>{t('journal.liraLine')}</span></span>
+          </button>
+        </div>
+      )}
+    </section>
+
     <div className="calm-home-discovery">
 
         {visit.lead && <section className="calm-section calm-lead" data-calm-lead={visit.lead.id}>
@@ -341,41 +554,10 @@ export function CalmHome({ station, stations, discoveryStations, moodRails, onPl
 
         <CalmCrossroads memory={discovery.crossroad} countries={visit.countries} onOpen={(query, title, picks) => setSheet({ kind: 'trail', query, title, picks })} onPlay={onPlay} onSource={setSource} onMap={openGlobe} />
 
-        <section className="calm-section calm-detours" data-calm-detours>
-          <div className="calm-heading"><div><span className="calm-eyebrow">{t('journal.detours.kicker')}</span><h2>{t('journal.detours.title')}</h2></div></div>
-          <div className="calm-detour-grid">{['dub', 'afrobeat', 'bossa nova', 'experimental'].map((tag, index) => <button key={tag} className={`calm-detour calm-detour-${index}`} onClick={() => setSheet({ kind: 'trail', query: { tag, tagExact: true }, title: t(`journal.detours.names.${index}`), picks: visit.pool.filter(s => s.tags.split(',').some(value => value.trim().toLowerCase() === tag)) })}>
-            <span className="calm-detour-art" aria-hidden="true" /><strong>{t(`journal.detours.names.${index}`)}</strong><span>{t(`journal.detours.copy.${index}`)}</span><i aria-hidden="true">↗</i>
-          </button>)}</div>
-        </section>
-
         {visit.genres.length > 0 && <section className="calm-section" data-calm-genres>
           <div className="calm-heading"><h2>{t('journal.genresTitle')}</h2><button className="calm-text" onClick={() => onSearch('')}>{t('journal.genresAll')} <Icon d={ARROW} /></button></div>
           <div className="calm-genre-grid">{visit.genres.map((group) => <button key={group.id} className="calm-genre-door" onClick={() => setSheet({ kind: 'genre', id: group.id, query: group.query, stations: group.stations })}><strong>{t(`journal.genreNames.${group.id}`)}</strong><span aria-hidden="true">↗</span></button>)}</div>
         </section>}
-
-        <section className="calm-section" data-calm-personal>
-          {visit.finds.length > 0 && <>
-            <div className="calm-heading"><h2>{t('journal.findsTitle')}</h2><button className="calm-text" onClick={() => openLibrary('tracks')}>{t('home.seeAll')} <Icon d={ARROW} /></button></div>
-            {visit.finds.map((find) => {
-              const findSource = knownStations.find((s) => s.stationuuid === find.stationId);
-              return <article className="calm-saved-find" key={find.id}>
-                <Icon d="M6 3h12v18l-6-4-6 4V3Z" />
-                <div><strong>{find.track}</strong><small>{find.stationName}</small>
-                  {findSource && <button className="calm-text" onClick={() => setSource(findSource)}>{t('journal.backToSource')} <Icon d={ARROW} /></button>}
-                </div>
-              </article>;
-            })}
-          </>}
-          {ai && <div className="calm-welcome" data-calm-lira-context>
-            <button className="calm-lira-line" onClick={() => requestChat()} data-calm-lira>
-              <span className="calm-lira-face" aria-hidden="true"><CalmLiraFace /></span>
-              <span><strong>{t('journal.liraName')}</strong><span>{t('journal.liraLine')}</span></span>
-            </button>
-          </div>}
-          <button className="calm-teaser calm-find" onClick={() => openLibrary('tracks')}>
-            <Icon d="M6 3h12v18l-6-4-6 4V3Z" /><span><strong>{t('journal.teaserTitle')}</strong><small>{t('journal.teaserCopy')}</small></span><Icon d={ARROW} />
-          </button>
-        </section>
 
       </div>
   </div>;

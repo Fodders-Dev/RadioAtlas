@@ -12,7 +12,14 @@
  * which release it is.
  */
 
-export type MusicServiceId = 'yandex' | 'zvuk' | 'vk' | 'spotify' | 'soundcloud' | 'youtube';
+export type MusicServiceId =
+  | 'yandex'
+  | 'zvuk'
+  | 'vk'
+  | 'spotify'
+  | 'soundcloud'
+  | 'ytmusic'
+  | 'youtube';
 
 export type MusicServiceLink = {
   service: MusicServiceId;
@@ -20,13 +27,34 @@ export type MusicServiceLink = {
   url: string;
 };
 
-const SERVICE_LABELS: Record<MusicServiceId, string> = {
+export const SERVICE_LABELS: Record<MusicServiceId, string> = {
   yandex: 'Яндекс Музыка',
   zvuk: 'Звук',
   vk: 'VK Музыка',
   spotify: 'Spotify',
   soundcloud: 'SoundCloud',
+  ytmusic: 'YouTube Music',
   youtube: 'YouTube'
+};
+
+export const SERVICE_SHORT_LABELS: Record<MusicServiceId, string> = {
+  ytmusic: 'YT Music',
+  youtube: 'YouTube',
+  soundcloud: 'SoundCloud',
+  spotify: 'Spotify',
+  yandex: 'Яндекс',
+  vk: 'VK',
+  zvuk: 'Звук'
+};
+
+export const SERVICE_MONOGRAM: Record<MusicServiceId, string> = {
+  yandex: 'ЯМ',
+  zvuk: 'ЗВ',
+  vk: 'VK',
+  spotify: 'SP',
+  soundcloud: 'SC',
+  ytmusic: 'YTM',
+  youtube: 'YT'
 };
 
 const SERVICE_URL: Record<MusicServiceId, (encoded: string) => string> = {
@@ -35,6 +63,7 @@ const SERVICE_URL: Record<MusicServiceId, (encoded: string) => string> = {
   vk: (q) => `https://vk.com/audio?q=${q}`,
   spotify: (q) => `https://open.spotify.com/search/${q}`,
   soundcloud: (q) => `https://soundcloud.com/search?q=${q}`,
+  ytmusic: (q) => `https://music.youtube.com/search?q=${q}`,
   youtube: (q) => `https://www.youtube.com/results?search_query=${q}`
 };
 
@@ -44,7 +73,18 @@ export const MUSIC_SERVICES: readonly MusicServiceId[] = [
   'vk',
   'spotify',
   'soundcloud',
+  'ytmusic',
   'youtube'
+];
+
+export const MUSIC_SERVICE_UI_ORDER: readonly MusicServiceId[] = [
+  'ytmusic',
+  'soundcloud',
+  'youtube',
+  'spotify',
+  'yandex',
+  'vk',
+  'zvuk'
 ];
 
 /**
@@ -58,8 +98,33 @@ export const cleanTrackQuery = (raw: string | null | undefined): string => {
     .trim();
   if (!text) return '';
 
-  // Trailing station self-promotion: "Artist - Title - walmradio.com",
+  // Trailing station self-promotion:
+  // "Artist - Title - Classic Vinyl on walmradio.com", "Artist - Title - walmradio.com",
   // "Title | radio.example", "Title (radiorecord.ru)".
+  text = text
+    .replace(
+      /\s*[(\[](?:(?:on|at|via|listen(?:\s+live)?\s+on)\s+)?(?:www\.)?[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.(?:com|ru|net|org|fm|io|tv|online|radio|live|uk|de|fr|info|me|co)\b[^)\]]*[)\]]\s*$/i,
+      ''
+    )
+    .trim();
+  for (let pass = 0; pass < 2; pass += 1) {
+    const match = /^(.*)\s+(?:[-–—|]|\/)\s+(.+)$/.exec(text);
+    if (!match) break;
+    const left = match[1]!.trim();
+    const right = match[2]!.trim();
+    if (!left || left.length < 2) break;
+    const hasPromoDomain =
+      /\b(?:www\.)?[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.(?:com|ru|net|org|fm|io|tv|online|radio|live|uk|de|fr|info|me|co)\b/i.test(
+        right
+      );
+    const hasPromoCta =
+      /^(?:listen\s+(?:live|on|at)|live\s+on|tuning\s+in|broadcasting\s+from|on\s+air\s+at)\b/i.test(right);
+    if (hasPromoDomain || hasPromoCta) {
+      text = left;
+      continue;
+    }
+    break;
+  }
   text = text
     .replace(/[\s|\-–—(\[]+(?:www\.)?[a-z0-9-]+\.(?:com|ru|net|org|fm|io|tv|online|radio)\b[)\]]?\s*$/i, '')
     .replace(/\s*[|/]\s*(?:radio|радио)\b[^|/]*$/i, '')

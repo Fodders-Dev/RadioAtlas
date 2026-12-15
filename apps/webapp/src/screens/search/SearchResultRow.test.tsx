@@ -106,7 +106,7 @@ describe('SearchResultRow render contract', () => {
     // Nothing anywhere in the row hints at a missing track.
     expect(container.textContent).not.toMatch(/недоступ|unavailable|—|\.\.\./i);
     // The genre line holds the slot instead.
-    expect(container.querySelector('.search-card-tags')?.textContent).toContain('pop');
+    expect(container.querySelector('.search-card-tags')?.textContent).toMatch(/pop|поп/i);
   });
 
   it('shows a known track and SUPERSEDES the genre line rather than adding a row', () => {

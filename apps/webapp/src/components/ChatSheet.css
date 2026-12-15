@@ -1250,12 +1250,12 @@
    plate of their own. Then the composer: ONE glass capsule holding the field
    and the accent send button, its gloss the mock's. The form itself is a
    fade into the light, not the classic window's frosted, shadowed bar. */
-.chat-sheet[data-calm='true'] .chat-prompts-row { display: flex; flex-shrink: 0; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 6px 14px 10px; background: none; }
+.chat-sheet[data-calm='true'] .chat-prompts-row { display: flex; flex-shrink: 0; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 4px 14px 8px; background: none; }
 .chat-sheet[data-calm='true'] .chat-prompts-row::-webkit-scrollbar { display: none; }
 .chat-sheet[data-calm='true'] .chat-prompt-chip { flex: 0 0 auto; min-height: 44px; padding: 0 13px; border: 1px solid var(--lira-chip-line); border-radius: 28px; background: var(--lira-solid); color: var(--lira-ink); font: inherit; font-size: 11px; font-weight: 650; white-space: nowrap; cursor: pointer; box-shadow: 0 2px 6px #80532a16; }
 .chat-sheet[data-calm='true'] .chat-prompt-chip:disabled { opacity: .5; }
-.chat-sheet[data-calm='true'] .chat-sheet-input { flex-shrink: 0; display: block; padding: 0 14px calc(84px + env(safe-area-inset-bottom)); border-top: 0; background: linear-gradient(transparent, var(--lira-fade) 40%); box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
-:root[data-calm-mini='true'] .chat-sheet[data-calm='true'] .chat-sheet-input { padding-bottom: calc(150px + env(safe-area-inset-bottom)); }
+.chat-sheet[data-calm='true'] .chat-sheet-input { flex-shrink: 0; display: block; padding: 0 14px calc(80px + env(safe-area-inset-bottom)); border-top: 0; background: linear-gradient(transparent, var(--lira-fade) 40%); box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+:root[data-calm-mini='true'] .chat-sheet[data-calm='true'] .chat-sheet-input { padding-bottom: calc(146px + env(safe-area-inset-bottom)); }
 .chat-sheet[data-calm='true'] .chat-composer-glass { display: flex; align-items: center; gap: 8px; min-height: 54px; padding: 6px 6px 6px 16px; border: 1px solid var(--lira-gloss-edge); border-radius: 27px; background: linear-gradient(135deg, #fffc, #fff6), var(--lira-gloss), var(--lira-glass); box-shadow: var(--lira-gloss-shadow); -webkit-backdrop-filter: blur(22px) saturate(1.8); backdrop-filter: blur(22px) saturate(1.8); }
 :root[data-theme-mode='dark'] .chat-sheet[data-calm='true'] .chat-composer-glass { background: var(--lira-gloss), var(--lira-glass); }
 .chat-sheet[data-calm='true'] .chat-composer-glass:focus-within { border-color: var(--lira-gloss-edge); box-shadow: var(--lira-gloss-shadow); }

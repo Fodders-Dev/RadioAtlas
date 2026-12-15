@@ -32,9 +32,9 @@ const station = (over: Partial<VerifiedStationRef> = {}): VerifiedStationRef => 
 });
 
 // --- musicLinks ------------------------------------------------------------
-test('buildServiceSearchLinks url-encodes the query for all six services', () => {
+test('buildServiceSearchLinks url-encodes the query for all seven services', () => {
   const links = buildServiceSearchLinks('Boards of Canada & friends');
-  assert.equal(links.length, 6);
+  assert.equal(links.length, ALL_MUSIC_SERVICES.length);
   for (const link of links) {
     assert.ok(link.url.includes('Boards%20of%20Canada'));
     assert.ok(!link.url.includes(' & '));
@@ -42,6 +42,8 @@ test('buildServiceSearchLinks url-encodes the query for all six services', () =>
   }
   const spotify = links.find((l) => l.service === 'spotify');
   assert.ok(spotify?.url.startsWith('https://open.spotify.com/search/'));
+  const ytmusic = links.find((l) => l.service === 'ytmusic');
+  assert.ok(ytmusic?.url.startsWith('https://music.youtube.com/search?q='));
 });
 
 test('buildServiceSearchLinks returns nothing for an empty query', () => {
@@ -97,7 +99,7 @@ test('runTool: search/get/trending bind the provider; music_service_search is de
   assert.equal(miss.found, false);
 
   const links = await runTool('music_service_search', { query: 'Aphex Twin' }, { tools: stubTools, musicServices: ALL_MUSIC_SERVICES });
-  assert.equal(links.serviceLinks?.length, 6);
+  assert.equal(links.serviceLinks?.length, ALL_MUSIC_SERVICES.length);
 });
 
 test('runTool never throws — a provider that throws becomes a found:false observation', async () => {

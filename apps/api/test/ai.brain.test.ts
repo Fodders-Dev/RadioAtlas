@@ -535,7 +535,7 @@ test('Russian 2010s lane scopes catalogue searches and falls back cleanly when e
   assert.equal(searches[0]?.language, 'russian');
   assert.equal(searches[0]?.tag, 'russian pop');
   assert.deepEqual(result.stations, []);
-  assert.equal(result.serviceLinks.length, 6);
+  assert.equal(result.serviceLinks.length, ALL_MUSIC_SERVICES.length);
   assert.ok(result.serviceLinks.every((link) => !/шансон|бард/i.test(link.query)));
 });
 
@@ -764,7 +764,7 @@ test('music_service_search observation → serviceLinks collected and url-encode
     compose: 'Лови ссылки на Aphex Twin.'
   });
   const result = await chatWithAssistant(ask('найди трек Aphex Twin'), makeDeps(fetchImpl));
-  assert.equal(result.serviceLinks.length, 6);
+  assert.equal(result.serviceLinks.length, ALL_MUSIC_SERVICES.length);
   assert.ok(result.serviceLinks.every((l) => l.url.includes('Aphex%20Twin')));
 });
 
@@ -924,7 +924,7 @@ test('TUNING (b): an empty station search on a rec intent falls back to music-se
     makeDeps(fetchImpl, { tools: emptyTools })
   );
   assert.deepEqual(result.stations, []); // no hallucinated stations
-  assert.equal(result.serviceLinks.length, 6); // music_service_search fallback ran
+  assert.equal(result.serviceLinks.length, ALL_MUSIC_SERVICES.length); // music_service_search fallback ran
 });
 
 test('QUERY EXPANSION (a): an empty first search lets the planner retry a DIFFERENT query BEFORE the service-link fallback', async () => {
@@ -954,7 +954,7 @@ test('QUERY EXPANSION (a): an empty first search lets the planner retry a DIFFER
   // Both the literal forced query AND the planner's expanded retry ran...
   assert.deepEqual(searched, ['limp bizkit', 'nu metal']);
   // ...and only then the service-link fallback (so cards are attempted first).
-  assert.equal(result.serviceLinks.length, 6);
+  assert.equal(result.serviceLinks.length, ALL_MUSIC_SERVICES.length);
   assert.deepEqual(result.stations, []);
 });
 

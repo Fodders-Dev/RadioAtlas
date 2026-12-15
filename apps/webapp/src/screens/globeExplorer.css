@@ -17,6 +17,7 @@
   color: var(--calm-ink, var(--text));
 }
 .app-shell-v2[data-dock='bar'] .screen-globe-explorer { --explorer-deck: calc(var(--calm-player-bottom, 78px) + 72px); }
+.screen-globe-explorer[data-panel='normal'][data-selection='list']:has(.explorer-list-meta[data-unlocated='true']) { --explorer-panel: 216px; }
 .screen-globe-explorer[data-selection='station'] { --explorer-panel: 140px; }
 .screen-globe-explorer[data-panel='expanded'] { --explorer-panel: min(460px, 62vh); }
 .screen-globe-explorer[data-selection='station'][data-panel='expanded'] { --explorer-panel: 276px; }

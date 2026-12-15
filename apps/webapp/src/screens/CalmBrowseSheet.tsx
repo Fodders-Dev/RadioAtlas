@@ -4,6 +4,7 @@ import { useLocale } from '../state/LocaleContext';
 import { CalmCatalogShelf, type ShelfSnapshot } from './CalmCatalogShelf';
 import { CalmPoster } from './CalmPoster';
 import type { PosterArt } from './calmStories';
+import { isMusicShowcaseStation } from '../lib/musicShowcaseFilter';
 import { CalmStationRow } from './CalmStationRow';
 
 // A story or a country opened as a sheet: the poster, a few loaded sources to
@@ -20,7 +21,9 @@ export function CalmBrowseSheet({ title, kicker, copy, art, word, query, picks, 
   const dialog = useRef<HTMLDialogElement>(null);
   const { t } = useLocale();
   useEffect(() => { dialog.current?.showModal(); }, []);
-  const starters = picks.slice(0, 3);
+  const curatedPicks = (query.tag || query.mood) ? picks.filter((s) => isMusicShowcaseStation(s)) : picks;
+  const effectivePicks = curatedPicks.length ? curatedPicks : picks;
+  const starters = effectivePicks.slice(0, 3);
   return <dialog ref={dialog} className="calm-sheet calm-browse-sheet" aria-labelledby="calm-browse-title" onClose={onClose} data-calm-browse={query.country || query.mood || query.tag}>
     <div className="calm-sheet-handle" aria-hidden="true" />
     <div className="calm-sheet-head"><div>{kicker && <span className="calm-eyebrow">{kicker}</span>}<h2 id="calm-browse-title">{title}</h2></div><button className="calm-icon" onClick={() => dialog.current?.close()} aria-label={t('common.close')}>×</button></div>
@@ -31,6 +34,6 @@ export function CalmBrowseSheet({ title, kicker, copy, art, word, query, picks, 
       <div className="calm-rows">{starters.map((station) => <CalmStationRow key={station.stationuuid} station={station} onPlay={() => onPlay(station, queue?.length ? queue : starters, source)} onOpen={() => onSource(station)} />)}</div>
       <h3 className="calm-continue-title">{t('journal.continueTitle')}</h3>
     </>}
-    <CalmCatalogShelf cache={cache} query={query} initial={picks.slice(3)} source={source} onPlay={onPlay} rows autoLoad={picks.length === 0} />
+    <CalmCatalogShelf cache={cache} query={query} initial={effectivePicks.slice(3)} source={source} onPlay={onPlay} rows autoLoad={effectivePicks.length === 0} />
   </dialog>;
 }

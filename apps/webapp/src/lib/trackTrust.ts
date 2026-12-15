@@ -255,6 +255,36 @@ const isStationIdent = (candidate: string, stationName?: string | null): boolean
   return matchesStationName(a, s);
 };
 
+const PROMO_DOMAIN_IN_SEGMENT =
+  /\b(?:www\.)?[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.(?:com|ru|net|org|fm|io|tv|online|radio|live|uk|de|fr|info|me|co)\b/i;
+const PROMO_CTA_SEGMENT =
+  /^(?:listen\s+(?:live|on|at)|live\s+on|tuning\s+in|broadcasting\s+from|on\s+air\s+at)\b/i;
+const TRAILING_PAREN_DOMAIN =
+  /\s*[(\[](?:(?:on|at|via|listen(?:\s+live)?\s+on)\s+)?(?:www\.)?[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.(?:com|ru|net|org|fm|io|tv|online|radio|live|uk|de|fr|info|me|co)\b[^)\]]*[)\]]\s*$/i;
+
+/**
+ * Broadcasters often append self-promotion to real song titles in StreamTitle,
+ * e.g. «Lotus Land by Andre Kostelanetz & His Orchestra - Classic Vinyl on walmradio.com»
+ * or «Boards of Canada - Roygbiv (radiorecord.ru)». Strip the promo tail while
+ * keeping the song itself intact.
+ */
+export const stripBroadcasterPromoTail = (input: string): string => {
+  let current = input.replace(TRAILING_PAREN_DOMAIN, '').trim();
+  for (let pass = 0; pass < 2; pass += 1) {
+    const match = /^(.*)\s+(?:[-–—|]|\/)\s+(.+)$/.exec(current);
+    if (!match) break;
+    const left = match[1]!.trim().replace(DANGLING_SEPARATOR, '');
+    const right = match[2]!.trim();
+    if (!left || left.length < 2 || !HAS_LETTER.test(left)) break;
+    if (PROMO_DOMAIN_IN_SEGMENT.test(right) || PROMO_CTA_SEGMENT.test(right)) {
+      current = left;
+      continue;
+    }
+    break;
+  }
+  return current;
+};
+
 export const normalizeTrustedTrackTitle = (
   value?: string | null,
   station?: Pick<StationLite, 'name' | 'url_resolved' | 'url' | 'homepage'> | null
@@ -265,14 +295,16 @@ export const normalizeTrustedTrackTitle = (
   // what the rest of the rules see.
   const unpacked = TILDE_RECORD.test(collapsed) ? parseTildeRecord(collapsed) : collapsed;
   if (!unpacked) return null;
-  const cleaned = unpacked
-    .replace(/\s+-\s+-\s+/g, ' - ')
-    .trim()
-    // Repair before judging: an empty artist slot leaves a leading "- ", and an
-    // empty title slot a trailing " -". Both are cosmetic damage around a value
-    // that may still be worth showing — or, once bare, worth recognising as the
-    // station's ident.
-    .replace(DANGLING_SEPARATOR, '');
+  const cleaned = stripBroadcasterPromoTail(
+    unpacked
+      .replace(/\s+-\s+-\s+/g, ' - ')
+      .trim()
+      // Repair before judging: an empty artist slot leaves a leading "- ", and an
+      // empty title slot a trailing " -". Both are cosmetic damage around a value
+      // that may still be worth showing — or, once bare, worth recognising as the
+      // station's ident.
+      .replace(DANGLING_SEPARATOR, '')
+  ).replace(DANGLING_SEPARATOR, '');
   if (!cleaned || cleaned.length < 2 || cleaned.length > 180) return null;
   if (cleaned.includes('\uFFFD') || CONTROL_CHARS.test(cleaned)) return null;
   if (

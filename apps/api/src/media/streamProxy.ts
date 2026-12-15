@@ -270,17 +270,347 @@ const createImageGuard = (options: MediaRouteOptions) =>
     rateLimitWindowMs: options.rateLimitWindowMs || 60_000
   });
 
+export type WarmStreamEntry = {
+  status: number;
+  contentType: string;
+  length: string | null;
+  contentRange: string | null;
+  acceptRanges: string | null;
+  sourceStream: Readable;
+  bufferStream: PassThrough;
+};
+
+export type WarmPoolTimers = {
+  set: (callback: () => void, ms: number) => ReturnType<typeof setTimeout>;
+  clear: (handle: ReturnType<typeof setTimeout>) => void;
+};
+
+const defaultWarmTimers: WarmPoolTimers = {
+  set: (callback, ms) => {
+    const timer = setTimeout(callback, ms);
+    timer.unref?.();
+    return timer;
+  },
+  clear: (handle) => clearTimeout(handle)
+};
+
+export const WARM_STREAM_HIGH_WATER_MARK = 160 * 1024;
+export const WARM_STREAM_TTL_MS = 10_000;
+export const WARM_STREAM_MAX_ENTRIES = 3;
+
+export const createWarmStreamPool = ({
+  maxEntries = WARM_STREAM_MAX_ENTRIES,
+  ttlMs = WARM_STREAM_TTL_MS,
+  timers = defaultWarmTimers
+}: {
+  maxEntries?: number;
+  ttlMs?: number;
+  timers?: WarmPoolTimers;
+} = {}) => {
+  type StoredEntry = {
+    entry: WarmStreamEntry;
+    timer: ReturnType<typeof setTimeout>;
+    disposed: boolean;
+    cleanupListeners: () => void;
+  };
+  const map = new Map<string, StoredEntry>();
+
+  const destroyStored = (key: string, stored: StoredEntry, destroyStreams: boolean) => {
+    if (stored.disposed) return;
+    stored.disposed = true;
+    timers.clear(stored.timer);
+    stored.cleanupListeners();
+    if (map.get(key) === stored) {
+      map.delete(key);
+    }
+    if (destroyStreams) {
+      stored.entry.sourceStream.destroy();
+      stored.entry.bufferStream.destroy();
+    }
+  };
+
+  const put = (key: string, entry: WarmStreamEntry) => {
+    const existing = map.get(key);
+    if (existing) {
+      destroyStored(key, existing, true);
+    }
+    while (map.size >= maxEntries) {
+      const oldestKey = map.keys().next().value;
+      if (oldestKey === undefined) break;
+      const oldest = map.get(oldestKey);
+      if (oldest) destroyStored(oldestKey, oldest, true);
+      else map.delete(oldestKey);
+    }
+    let storedRef: StoredEntry | null = null;
+    const onError = () => {
+      if (storedRef) destroyStored(key, storedRef, true);
+    };
+    const onSourceClose = () => {
+      if (!entry.sourceStream.readableEnded && storedRef) {
+        destroyStored(key, storedRef, true);
+      }
+    };
+    const onBufferClose = () => {
+      if (storedRef) destroyStored(key, storedRef, true);
+    };
+    entry.sourceStream.once('error', onError);
+    entry.sourceStream.once('close', onSourceClose);
+    entry.bufferStream.once('error', onError);
+    entry.bufferStream.once('close', onBufferClose);
+    const cleanupListeners = () => {
+      entry.sourceStream.off('error', onError);
+      entry.sourceStream.off('close', onSourceClose);
+      entry.bufferStream.off('error', onError);
+      entry.bufferStream.off('close', onBufferClose);
+    };
+    const timer = timers.set(() => {
+      if (storedRef) destroyStored(key, storedRef, true);
+    }, ttlMs);
+    const stored: StoredEntry = {
+      entry,
+      timer,
+      disposed: false,
+      cleanupListeners
+    };
+    storedRef = stored;
+    map.set(key, stored);
+  };
+
+  const isEntryUnusable = (entry: WarmStreamEntry) =>
+    entry.bufferStream.destroyed ||
+    entry.bufferStream.readableEnded ||
+    Boolean(entry.sourceStream.errored) ||
+    (entry.sourceStream.destroyed && !entry.sourceStream.readableEnded);
+
+  const take = (key: string): WarmStreamEntry | null => {
+    const stored = map.get(key);
+    if (!stored) return null;
+    destroyStored(key, stored, false);
+    if (isEntryUnusable(stored.entry)) {
+      stored.entry.sourceStream.destroy();
+      stored.entry.bufferStream.destroy();
+      return null;
+    }
+    return stored.entry;
+  };
+
+  const has = (key: string): boolean => {
+    const stored = map.get(key);
+    if (!stored) return false;
+    if (isEntryUnusable(stored.entry)) {
+      destroyStored(key, stored, true);
+      return false;
+    }
+    return true;
+  };
+
+  const clear = () => {
+    for (const [key, stored] of [...map.entries()]) {
+      destroyStored(key, stored, true);
+    }
+  };
+
+  return {
+    put,
+    take,
+    has,
+    clear,
+    size: () => map.size
+  };
+};
+
 type StreamProxyDependencies = {
   fetchCandidate?: typeof fetchCandidate;
+  warmPoolTimers?: WarmPoolTimers;
 };
 
 export const createStreamHandler = (options: MediaRouteOptions, dependencies: StreamProxyDependencies = {}) => {
   const guard = createStreamGuard(options);
   const fetchCandidateImpl = dependencies.fetchCandidate ?? fetchCandidate;
+  const warmPool = createWarmStreamPool({
+    timers: dependencies.warmPoolTimers
+  });
+  const inFlightPrewarms = new Map<string, Promise<StreamRouteResult>>();
   // Read once: this is configuration, not per-request state, and a stream
   // handler that re-parsed env on every request would be measuring the wrong
   // thing under load.
   const foreignEgress = readForeignEgressConfig(process.env, proxyTimeoutMs(options));
+
+  const connectUpstream = (
+    target: URL,
+    range: string | null,
+    reqHeaders: Record<string, unknown>,
+    proxyBase: string,
+    abortSignal: AbortSignal
+  ) =>
+    guard.run(null, async () => {
+      const headers: Record<string, string> = {
+        'User-Agent': options.userAgent
+      };
+      if (range) {
+        headers.Range = range;
+      }
+
+      let upstream: Response | null = null;
+      let lastError: Error | null = null;
+      const alreadyRelayed = isEgressHop(reqHeaders);
+      const preferRelay = Boolean(foreignEgress && !alreadyRelayed && prefersForeignEgress(target));
+
+      const fetchForeign = () => {
+        if (!foreignEgress) return Promise.resolve(null);
+        return fetchViaForeignEgress(
+          foreignEgress,
+          target,
+          { headers },
+          // Plain fetch, NOT fetchCandidate, and that is deliberate.
+          //
+          // fetchCandidate goes through the SSRF guard, which refuses private
+          // addresses — correct for a station URL a listener supplied, and
+          // wrong here: this hop's host comes only from
+          // MEDIA_FOREIGN_EGRESS_BASE, is validated at parse time, and in the
+          // deployed shape is 127.0.0.1, the local end of an SSH tunnel. The
+          // guard was refusing our own relay, which is why every blocked
+          // station still answered 502 with the fallback configured.
+          //
+          // Nothing user-supplied can move the host: the target URL is
+          // encoded into a query parameter, and the far end applies its own
+          // SSRF checks to it, because it is this same handler.
+          async (url, init, timeoutMs) => {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), timeoutMs);
+            try {
+              return await fetch(url, { ...init, signal: AbortSignal.any([controller.signal, abortSignal]) });
+            } finally {
+              clearTimeout(timer);
+            }
+          }
+        );
+      };
+
+      // These two HTTPS mounts returned a 200 AAC prefix of 24,007 bytes and
+      // then stalled from RU, while the configured foreign path continued.
+      // Keep this measured exception exact; it is not a general outage route.
+      if (preferRelay) {
+        upstream = await fetchForeign();
+        if (abortSignal.aborted) {
+          await upstream?.body?.cancel().catch(() => {});
+          throw new Error('stream client disconnected');
+        }
+      }
+
+      for (const candidate of fetchUrlCandidates(target)) {
+        if (upstream) break;
+        try {
+          const response = await fetchCandidateImpl(
+            candidate,
+            { headers, signal: abortSignal },
+            // The speculative https:// upgrade carries a SHORT deadline of its
+            // own; only the real target is worth the full upstream timeout.
+            proxyTimeoutMs(options)
+          );
+          if (!response.ok) {
+            // Drain the abandoned body so its agent-disposal wrapper closes
+            // the pinned socket; dead/redirecting stream URLs are common, and
+            // a bare `continue` here leaks an Agent per failed candidate.
+            await drainResponseBody(response);
+            lastError = new Error(`Upstream ${response.status}`);
+            continue;
+          }
+          upstream = response;
+          break;
+        } catch (error) {
+          if (abortSignal.aborted) throw error;
+          // A failed upgrade is remembered per host, so the next station on
+          // that server starts at plain-HTTP speed instead of paying the probe
+          // again.
+          if (candidate.speculative) noteHttpsUpgradeFailure(candidate.url);
+          lastError = error instanceof Error ? error : new Error('Upstream failed');
+        }
+      }
+
+      if (!upstream && foreignEgress && !alreadyRelayed && !preferRelay) {
+        // Every direct candidate failed. Before calling the station dead, ask
+        // the host that is not behind this one's routing. Only a failure gets
+        // here, so the common path never pays the second hop.
+        const relayed = await fetchForeign();
+        if (relayed) {
+          upstream = relayed;
+        }
+      }
+
+      if (!upstream) {
+        throw lastError || new Error('Upstream failed');
+      }
+
+      const contentType = upstream.headers.get('content-type') || '';
+
+      if (
+        contentType.includes('application/vnd.apple.mpegurl') ||
+        isManifestRequest(target)
+      ) {
+        const body = await upstream.text();
+        return {
+          kind: 'manifest',
+          status: upstream.status,
+          body: rewriteM3U8(body, target.toString(), proxyBase),
+          cacheTtlMs: options.fetchCacheTtlMs || 5_000,
+          contentType: 'application/vnd.apple.mpegurl'
+        } satisfies StreamManifestResult;
+      }
+
+      if (!upstream.body) {
+        return {
+          kind: 'empty',
+          status: 204,
+          contentType: contentType || 'application/octet-stream'
+        } satisfies StreamEmptyResult;
+      }
+
+      return {
+        kind: 'stream',
+        status: upstream.status,
+        body: upstream.body,
+        contentType: contentType || 'application/octet-stream',
+        length: upstream.headers.get('content-length'),
+        contentRange: upstream.headers.get('content-range'),
+        acceptRanges: upstream.headers.get('accept-ranges')
+      } satisfies StreamLiveResult;
+    });
+
+  const pipeLiveStreamToResponse = (res: express.Response, entry: WarmStreamEntry) => {
+    res.status(entry.status);
+    if (entry.length) res.setHeader('content-length', entry.length);
+    if (entry.contentRange) res.setHeader('content-range', entry.contentRange);
+    if (entry.acceptRanges) res.setHeader('accept-ranges', entry.acceptRanges);
+    res.setHeader('content-type', entry.contentType);
+    res.setHeader('cache-control', 'no-store');
+
+    entry.bufferStream.on('error', () => {
+      if (!res.writableEnded) {
+        res.destroy();
+      }
+    });
+    wireClientDisconnectTeardown(res, entry.sourceStream, entry.bufferStream);
+    entry.bufferStream.pipe(res);
+
+    // Stall watchdog: kill a half-open upstream (200 + headers, then silence)
+    // that would otherwise leak its socket — fetchWithTimeout only bounds the
+    // headers fetch. Wired AFTER pipe so adding the `data` listener doesn't
+    // flip the source to flowing mode before pipe attaches.
+    const stopStallWatch = wireStreamStallTimeout(
+      entry.sourceStream,
+      streamStallTimeoutMs(options),
+      () => {
+        if (entry.sourceStream.isPaused() || entry.bufferStream.writableLength > 0) {
+          return true; // downstream backpressure, not an upstream stall — keep watching
+        }
+        entry.sourceStream.destroy(new Error('upstream stalled'));
+        if (!res.writableEnded) res.destroy();
+        return false;
+      }
+    );
+    res.on('close', stopStallWatch);
+  };
 
   return async (req: express.Request, res: express.Response) => {
     const parsed = await parseAndValidateHttpUrl(req.query.url);
@@ -299,8 +629,83 @@ export const createStreamHandler = (options: MediaRouteOptions, dependencies: St
     }
 
     const range = typeof req.headers.range === 'string' ? req.headers.range : null;
-    const manifestKey = !range && isManifestRequest(parsed.target) ? parsed.target.toString() : null;
+    const isPrewarm = !range && req.query.prewarm === '1';
+    const streamKey = parsed.target.toString();
+    const manifestKey = !range && isManifestRequest(parsed.target) ? streamKey : null;
     const cachedManifest = manifestKey ? guard.getCached(manifestKey) : null;
+
+    if (isPrewarm) {
+      if (cachedManifest && cachedManifest.kind === 'manifest') {
+        res.setHeader('cache-control', 'no-store');
+        res.status(200).json({ ok: true, warm: true, kind: 'manifest', cached: true });
+        return;
+      }
+      if (warmPool.has(streamKey)) {
+        res.setHeader('cache-control', 'no-store');
+        res.status(200).json({ ok: true, warm: true, kind: 'stream', cached: true });
+        return;
+      }
+      let task = inFlightPrewarms.get(streamKey);
+      if (!task) {
+        const prewarmAbort = new AbortController();
+        const proxyBase = process.env.PUBLIC_URL || `${req.protocol}://${req.get('host')}`;
+        const reqHeaders = { ...(req.headers as Record<string, unknown>) };
+        task = connectUpstream(parsed.target, null, reqHeaders, proxyBase, prewarmAbort.signal)
+          .then((result) => {
+            if (manifestKey && result.kind === 'manifest') {
+              guard.setCached(manifestKey, result, result.cacheTtlMs);
+            } else if (result.kind === 'stream') {
+              const bufferStream = new PassThrough({
+                highWaterMark: WARM_STREAM_HIGH_WATER_MARK
+              });
+              const sourceStream = Readable.fromWeb(result.body as any);
+              sourceStream.on('error', () => bufferStream.destroy());
+              bufferStream.on('error', () => {});
+              sourceStream.pipe(bufferStream);
+              warmPool.put(streamKey, {
+                status: result.status,
+                contentType: result.contentType,
+                length: result.length,
+                contentRange: result.contentRange,
+                acceptRanges: result.acceptRanges,
+                sourceStream,
+                bufferStream
+              });
+            }
+            return result;
+          })
+          .finally(() => {
+            if (inFlightPrewarms.get(streamKey) === task) {
+              inFlightPrewarms.delete(streamKey);
+            }
+          });
+        inFlightPrewarms.set(streamKey, task);
+      }
+
+      try {
+        const result = await task;
+        if (res.destroyed) return;
+        res.setHeader('cache-control', 'no-store');
+        res.status(200).json({ ok: true, warm: true, kind: result.kind, cached: false });
+      } catch (error) {
+        if (res.destroyed) return;
+        if (error instanceof MediaOverloadError) {
+          res.setHeader('Retry-After', String(error.retryAfterSec));
+          sendStreamFailure(res, 503, parsed.target, error.message, {
+            failureKind: 'overloaded'
+          });
+          return;
+        }
+        sendStreamFailure(
+          res,
+          502,
+          parsed.target,
+          error instanceof Error ? error.message : 'stream upstream failed'
+        );
+      }
+      return;
+    }
+
     if (cachedManifest && cachedManifest.kind === 'manifest') {
       res.status(cachedManifest.status);
       res.setHeader('content-type', cachedManifest.contentType);
@@ -310,147 +715,51 @@ export const createStreamHandler = (options: MediaRouteOptions, dependencies: St
     }
 
     if (res.destroyed) return;
+
+    if (!range) {
+      let warm = warmPool.take(streamKey);
+      if (!warm) {
+        const pendingPrewarm = inFlightPrewarms.get(streamKey);
+        if (pendingPrewarm) {
+          await Promise.race([
+            pendingPrewarm.catch(() => null),
+            new Promise<null>((resolve) => {
+              res.once('close', () => resolve(null));
+            })
+          ]);
+          if (res.destroyed) return;
+          const freshManifest = manifestKey ? guard.getCached(manifestKey) : null;
+          if (freshManifest && freshManifest.kind === 'manifest') {
+            res.status(freshManifest.status);
+            res.setHeader('content-type', freshManifest.contentType);
+            res.setHeader('cache-control', 'no-store');
+            res.send(freshManifest.body);
+            return;
+          }
+          warm = warmPool.take(streamKey);
+        }
+      }
+      if (warm) {
+        pipeLiveStreamToResponse(res, warm);
+        return;
+      }
+    }
+
     const clientAbort = new AbortController();
     const abortClient = () => clientAbort.abort(new Error('stream client disconnected'));
     res.once('close', abortClient);
     try {
+      const proxyBase = process.env.PUBLIC_URL || `${req.protocol}://${req.get('host')}`;
       // Each fetch belongs to this client's cancellation lifetime. Sharing an
       // in-flight manifest would let one disconnected client abort another's
       // response. Completed manifests still use the bounded cache above.
-      const result = await guard.run(null, async () => {
-        const headers: Record<string, string> = {
-          'User-Agent': options.userAgent
-        };
-        if (range) {
-          headers.Range = range;
-        }
-
-        let upstream: Response | null = null;
-        let lastError: Error | null = null;
-        const alreadyRelayed = isEgressHop(req.headers as Record<string, unknown>);
-        const preferRelay = Boolean(foreignEgress && !alreadyRelayed && prefersForeignEgress(parsed.target));
-
-        const fetchForeign = () => {
-          if (!foreignEgress) return Promise.resolve(null);
-          return fetchViaForeignEgress(
-            foreignEgress,
-            parsed.target,
-            { headers },
-            // Plain fetch, NOT fetchCandidate, and that is deliberate.
-            //
-            // fetchCandidate goes through the SSRF guard, which refuses private
-            // addresses — correct for a station URL a listener supplied, and
-            // wrong here: this hop's host comes only from
-            // MEDIA_FOREIGN_EGRESS_BASE, is validated at parse time, and in the
-            // deployed shape is 127.0.0.1, the local end of an SSH tunnel. The
-            // guard was refusing our own relay, which is why every blocked
-            // station still answered 502 with the fallback configured.
-            //
-            // Nothing user-supplied can move the host: the target URL is
-            // encoded into a query parameter, and the far end applies its own
-            // SSRF checks to it, because it is this same handler.
-            async (url, init, timeoutMs) => {
-              const controller = new AbortController();
-              const timer = setTimeout(() => controller.abort(), timeoutMs);
-              try {
-                return await fetch(url, { ...init, signal: AbortSignal.any([controller.signal, clientAbort.signal]) });
-              } finally {
-                clearTimeout(timer);
-              }
-            }
-          );
-        };
-
-        // These two HTTPS mounts returned a 200 AAC prefix of 24,007 bytes and
-        // then stalled from RU, while the configured foreign path continued.
-        // Keep this measured exception exact; it is not a general outage route.
-        if (preferRelay) {
-          upstream = await fetchForeign();
-          if (clientAbort.signal.aborted) {
-            await upstream?.body?.cancel().catch(() => {});
-            throw new Error('stream client disconnected');
-          }
-        }
-
-        for (const candidate of fetchUrlCandidates(parsed.target)) {
-          if (upstream) break;
-          try {
-            const response = await fetchCandidateImpl(
-              candidate,
-              { headers, signal: clientAbort.signal },
-              // The speculative https:// upgrade carries a SHORT deadline of its
-              // own; only the real target is worth the full upstream timeout.
-              proxyTimeoutMs(options)
-            );
-            if (!response.ok) {
-              // Drain the abandoned body so its agent-disposal wrapper closes
-              // the pinned socket; dead/redirecting stream URLs are common, and
-              // a bare `continue` here leaks an Agent per failed candidate.
-              await drainResponseBody(response);
-              lastError = new Error(`Upstream ${response.status}`);
-              continue;
-            }
-            upstream = response;
-            break;
-          } catch (error) {
-            if (clientAbort.signal.aborted) throw error;
-            // A failed upgrade is remembered per host, so the next station on
-            // that server starts at plain-HTTP speed instead of paying the probe
-            // again.
-            if (candidate.speculative) noteHttpsUpgradeFailure(candidate.url);
-            lastError = error instanceof Error ? error : new Error('Upstream failed');
-          }
-        }
-
-        if (!upstream && foreignEgress && !alreadyRelayed && !preferRelay) {
-          // Every direct candidate failed. Before calling the station dead, ask
-          // the host that is not behind this one's routing. Only a failure gets
-          // here, so the common path never pays the second hop.
-          const relayed = await fetchForeign();
-          if (relayed) {
-            upstream = relayed;
-          }
-        }
-
-        if (!upstream) {
-          throw lastError || new Error('Upstream failed');
-        }
-
-        const contentType = upstream.headers.get('content-type') || '';
-        const proxyBase = process.env.PUBLIC_URL || `${req.protocol}://${req.get('host')}`;
-
-        if (
-          contentType.includes('application/vnd.apple.mpegurl') ||
-          isManifestRequest(parsed.target)
-        ) {
-          const body = await upstream.text();
-          return {
-            kind: 'manifest',
-            status: upstream.status,
-            body: rewriteM3U8(body, parsed.target.toString(), proxyBase),
-            cacheTtlMs: options.fetchCacheTtlMs || 5_000,
-            contentType: 'application/vnd.apple.mpegurl'
-          } satisfies StreamManifestResult;
-        }
-
-        if (!upstream.body) {
-          return {
-            kind: 'empty',
-            status: 204,
-            contentType: contentType || 'application/octet-stream'
-          } satisfies StreamEmptyResult;
-        }
-
-        return {
-          kind: 'stream',
-          status: upstream.status,
-          body: upstream.body,
-          contentType: contentType || 'application/octet-stream',
-          length: upstream.headers.get('content-length'),
-          contentRange: upstream.headers.get('content-range'),
-          acceptRanges: upstream.headers.get('accept-ranges')
-        } satisfies StreamLiveResult;
-      });
+      const result = await connectUpstream(
+        parsed.target,
+        range,
+        req.headers as Record<string, unknown>,
+        proxyBase,
+        clientAbort.signal
+      );
 
       if (clientAbort.signal.aborted || res.destroyed) {
         if (result.kind === 'stream') await result.body.cancel().catch(() => {});
@@ -476,50 +785,21 @@ export const createStreamHandler = (options: MediaRouteOptions, dependencies: St
         return;
       }
 
-      res.status(result.status);
-      if (result.length) res.setHeader('content-length', result.length);
-      if (result.contentRange) res.setHeader('content-range', result.contentRange);
-      if (result.acceptRanges) res.setHeader('accept-ranges', result.acceptRanges);
-      res.setHeader('content-type', result.contentType);
-      res.setHeader('cache-control', 'no-store');
-
       const bufferStream = new PassThrough({
         highWaterMark: 512 * 1024
       });
       const sourceStream = Readable.fromWeb(result.body as any);
       sourceStream.on('error', () => bufferStream.destroy());
-      bufferStream.on('error', () => {
-        if (!res.writableEnded) {
-          res.destroy();
-        }
-      });
-      wireClientDisconnectTeardown(res, sourceStream, bufferStream);
-      sourceStream.pipe(bufferStream).pipe(res);
-
-      // Stall watchdog: kill a half-open upstream (200 + headers, then silence)
-      // that would otherwise pin a concurrency slot forever — fetchWithTimeout
-      // only bounds the headers fetch. Wired AFTER pipe so adding the `data`
-      // listener doesn't flip the source to flowing mode before pipe attaches
-      // (which would drop the first chunks). A live stream sends data constantly
-      // so it never trips; an idle tick caused by a slow/paused CLIENT (the
-      // PassThrough fills → backpressure pauses the source → no `data`) re-arms
-      // instead of killing a healthy stream.
-      const stopStallWatch = wireStreamStallTimeout(
+      sourceStream.pipe(bufferStream);
+      pipeLiveStreamToResponse(res, {
+        status: result.status,
+        contentType: result.contentType,
+        length: result.length,
+        contentRange: result.contentRange,
+        acceptRanges: result.acceptRanges,
         sourceStream,
-        streamStallTimeoutMs(options),
-        () => {
-          if (sourceStream.isPaused() || bufferStream.writableLength > 0) {
-            return true; // downstream backpressure, not an upstream stall — keep watching
-          }
-          // Flowing with an empty buffer yet no bytes for the whole window ⇒ the
-          // upstream really went silent. Destroy the source (fires agent disposal
-          // → frees the pinned socket) and close the response.
-          sourceStream.destroy(new Error('upstream stalled'));
-          if (!res.writableEnded) res.destroy();
-          return false;
-        }
-      );
-      res.on('close', stopStallWatch);
+        bufferStream
+      });
     } catch (error) {
       if (clientAbort.signal.aborted || res.destroyed) return;
       if (error instanceof MediaOverloadError) {

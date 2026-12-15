@@ -1498,37 +1498,39 @@ export const Library = () => {
         className={`glass-card library-queue-shell ${calmQueue ? 'calm-queue-shell' : ''}`}
         panelRef={queuePanelRef}
       >
-          <div className="library-section-head">
-            <div>
-              <div className="section-title">{t('playlist.title')}</div>
-              <div className="section-subtitle">
-                {calmQueue && queue.items.length
-                  ? t('library.queuePosition', {
-                      current: Math.max(queue.currentIndex + 1, 1),
-                      total: queue.items.length
-                    })
-                  : queueSourceLabel}
-                {calmQueue && queue.items.length ? ` · ${queueSourceLabel}` : ''}
+          {!(calmQueue && queue.items.length === 0 && !queueReturnStation) ? (
+            <div className="library-section-head">
+              <div>
+                <div className="section-title">{t('playlist.title')}</div>
+                <div className="section-subtitle">
+                  {calmQueue && queue.items.length
+                    ? t('library.queuePosition', {
+                        current: Math.max(queue.currentIndex + 1, 1),
+                        total: queue.items.length
+                      })
+                    : queueSourceLabel}
+                  {calmQueue && queue.items.length ? ` · ${queueSourceLabel}` : ''}
+                </div>
+              </div>
+              <div className="calm-queue-head-actions">
+                {calmQueue && queue.items.length ? (
+                  <button
+                    className="chip calm-queue-edit-toggle"
+                    type="button"
+                    aria-pressed={queueEditMode}
+                    onClick={() => setQueueEditMode((editing) => !editing)}
+                  >
+                    {queueEditMode ? t('library.queueDone') : t('library.queueEdit')}
+                  </button>
+                ) : null}
+                {CALM_PREVIEW && queueReturnStation ? (
+                  <button className="chip calm-library-queue-return" type="button" onClick={returnToPlayer}>
+                    {t('library.openPlayerAction')}
+                  </button>
+                ) : null}
               </div>
             </div>
-            <div className="calm-queue-head-actions">
-              {calmQueue && queue.items.length ? (
-                <button
-                  className="chip calm-queue-edit-toggle"
-                  type="button"
-                  aria-pressed={queueEditMode}
-                  onClick={() => setQueueEditMode((editing) => !editing)}
-                >
-                  {queueEditMode ? t('library.queueDone') : t('library.queueEdit')}
-                </button>
-              ) : null}
-              {CALM_PREVIEW && queueReturnStation ? (
-                <button className="chip calm-library-queue-return" type="button" onClick={returnToPlayer}>
-                  {t('library.openPlayerAction')}
-                </button>
-              ) : null}
-            </div>
-          </div>
+          ) : null}
           {isSavingQueue ? (
             <form
               className="library-create-collection-row library-save-queue-row"

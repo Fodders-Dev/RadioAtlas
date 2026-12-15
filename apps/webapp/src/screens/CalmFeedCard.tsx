@@ -1,7 +1,10 @@
 import { useLayoutEffect, useRef } from 'react';
 import type { StationLite } from '../types';
 import type { VisualizerFrame } from '../lib/useAudioPlayer';
-import { formatCountryLabel, normalizeStationName, stationLocation, stationTags } from '../lib/stationUtils';
+import { useLocale } from '../state/LocaleContext';
+import { localizedCountry } from '../lib/countryName';
+import { formatLocalizedStationTags } from '../lib/musicShowcaseFilter';
+import { normalizeStationName, stationLocation } from '../lib/stationUtils';
 import { stationGenreFamily, type GenreFamily } from '../lib/stationGenre';
 import { FeedWaveform } from '../components/FeedWaveform';
 import { LiraMark } from '../components/LiraMark';
@@ -28,6 +31,11 @@ export type CalmFeedCardProps = {
   aiEnabled: boolean;
   subscribe: (callback: (frame: VisualizerFrame) => void) => () => void;
   capture: { enabled: boolean; saved: boolean };
+  trackService?: {
+    label: string;
+    ariaLabel: string;
+    onOpen: () => void;
+  } | null;
   // Position in the deck for the edition line («03 / RADIOATLAS»).
   index: number;
   onTogglePlayback: () => void;
@@ -35,8 +43,9 @@ export type CalmFeedCardProps = {
   onCapture: () => void;
   onAskLira: () => void;
   onOpenPlace: () => void;
-  // «Ещё» (the rail) and the volume button both open the player tray.
+  // «Ещё» (the rail) opens the player tray (volume, EQ, share, record).
   onOpenTools: () => void;
+  onCollapse?: () => void;
   onStep: (delta: -1 | 1) => void;
   canStep: { prev: boolean; next: boolean };
   // At the end of the listener's own queue: the deliberate step into the
@@ -48,7 +57,7 @@ export type CalmFeedCardProps = {
     lira: string; tools: string; volume: string; place: string; nowPlaying: string; lastFind: string; noTrack: string; startToCatch: string;
     railStation: string; railTrack: string; railVolume: string; railLira: string; railMore: string;
     onAir: string; pausedStatus: string; idleStatus: string; connecting: string; failed: string;
-    prev: string; next: string; timer: string; hint: string; liveMusic: string; queueEnd: string; queueContinue: string;
+    prev: string; next: string; timer: string; collapse: string; hint: string; liveMusic: string; queueEnd: string; queueContinue: string;
     sceneWords: Record<GenreFamily | 'unknown', string>;
   };
   queue: { label: string; source: string; ariaLabel: string };
@@ -69,9 +78,10 @@ const Chevron = ({ up = false }: { up?: boolean }) => (
 );
 
 export const CalmFeedCard = ({
-  station, active, isCurrent, isPlaying, status, liveTrack, lastFind, favorite, aiEnabled, subscribe, capture, index,
-  onTogglePlayback, onToggleFavorite, onCapture, onAskLira, onOpenPlace, onOpenTools, onStep, canStep, timer, labels, queue, onOpenQueue, onContinue
+  station, active, isCurrent, isPlaying, status, liveTrack, lastFind, favorite, aiEnabled, subscribe, capture, trackService, index,
+  onTogglePlayback, onToggleFavorite, onCapture, onAskLira, onOpenPlace, onOpenTools, onCollapse, onStep, canStep, timer, labels, queue, onOpenQueue, onContinue
 }: CalmFeedCardProps) => {
+  const { locale } = useLocale();
   const railRef = useRef<HTMLDivElement>(null);
   const storyRef = useRef<HTMLDivElement>(null);
   const topRef = useRef<HTMLDivElement>(null);
@@ -97,9 +107,12 @@ export const CalmFeedCard = ({
   }, [active]);
 
   const name = normalizeStationName(station.name);
-  const genres = stationTags(station, '');
-  const place = stationLocation(station, '');
-  const country = formatCountryLabel(station.country);
+  const genres = formatLocalizedStationTags(station.tags, locale, 3, station.name).join(' · ');
+  const country = localizedCountry(station, locale);
+  const stateLabel = station.state?.trim() || '';
+  const place = stateLabel && stateLabel.toLowerCase() !== country.toLowerCase()
+    ? [stateLabel, country].filter(Boolean).join(', ')
+    : country || stationLocation(station, '');
   const family = stationGenreFamily(station);
   const kind = sceneKindOf(family);
   const word = labels.sceneWords[family ?? 'unknown'];
@@ -133,9 +146,16 @@ export const CalmFeedCard = ({
             <small>{queue.source}</small>
           </span>
         </button>
-        <button type="button" className={`calm-slide-icon calm-slide-timer ${timer.active ? 'is-on' : ''}`.trim()} onClick={timer.onOpen} aria-label={labels.timer} data-feed-action="timer" data-minutes={timer.active ? timer.label : ''} tabIndex={tab}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 2h6M12 7v6l3 2M20 13a8 8 0 1 1-16 0 8 8 0 0 1 16 0" /></svg>
-        </button>
+        <div className="calm-slide-top-actions">
+          <button type="button" className={`calm-slide-icon calm-slide-timer ${timer.active ? 'is-on' : ''}`.trim()} onClick={timer.onOpen} aria-label={labels.timer} data-feed-action="timer" data-minutes={timer.active ? timer.label : ''} tabIndex={tab}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 2h6M12 7v6l3 2M20 13a8 8 0 1 1-16 0 8 8 0 0 1 16 0" /></svg>
+          </button>
+          {onCollapse ? (
+            <button type="button" className="calm-slide-icon calm-slide-collapse" onClick={onCollapse} aria-label={labels.collapse} title={labels.collapse} data-feed-action="collapse" tabIndex={tab}>
+              <Chevron />
+            </button>
+          ) : null}
+        </div>
       </div>
 
       <div ref={railRef} className="station-feed-card-actions calm-slide-rail" aria-hidden={active ? undefined : 'true'}>
@@ -143,10 +163,6 @@ export const CalmFeedCard = ({
           <button type="button" className="calm-slide-icon" onClick={() => onStep(-1)} disabled={!canStep.prev} aria-label={labels.prev} data-feed-action="prev" tabIndex={tab}><Chevron up /></button>
           <button type="button" className="calm-slide-icon" onClick={() => onStep(1)} disabled={!canStep.next} aria-label={labels.next} data-feed-action="next" tabIndex={tab}><Chevron /></button>
         </div>
-        <button type="button" className="station-feed-action calm-rail-button" onClick={onOpenTools} aria-label={labels.volume} data-feed-action="volume" tabIndex={tab}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4zM17 8a6 6 0 0 1 0 8M20 5a10 10 0 0 1 0 14" /></svg>
-        </button>
-        <span className="calm-rail-label" aria-hidden="true">{labels.railVolume}</span>
         {aiEnabled ? (
           <>
             <button type="button" className="station-feed-action calm-rail-button" onClick={onAskLira} aria-label={`${labels.lira}: ${name}`} data-feed-action="lira" tabIndex={tab}>
@@ -176,7 +192,7 @@ export const CalmFeedCard = ({
           </div>
         </div>
         <div className="calm-feed-track calm-slide-track" data-feed-track={liveTrack ? 'live' : lastFind ? 'find' : 'none'}>
-          <div>
+          <div className="calm-slide-track-copy">
             {liveTrack ? (
               <><span>{labels.nowPlaying}</span><strong>{liveTrack}</strong></>
             ) : lastFind ? (
@@ -185,12 +201,32 @@ export const CalmFeedCard = ({
               <small>{isCurrent ? labels.noTrack : labels.startToCatch}</small>
             )}
           </div>
-          <span className="calm-side-action">
-            <button type="button" className="station-feed-action calm-round calm-feed-capture" onClick={onCapture} aria-label={capture.saved ? labels.saved : labels.save} aria-pressed={capture.saved} disabled={!capture.enabled} data-feed-action="capture" tabIndex={tab}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4V3Z" fill={capture.saved ? 'currentColor' : 'none'} /></svg>
-            </button>
-            <span className="calm-rail-label" aria-hidden="true">{labels.railTrack}</span>
-          </span>
+          <div className="calm-slide-track-actions">
+            {trackService ? (
+              <span className="calm-side-action">
+                <button
+                  type="button"
+                  className="station-feed-action calm-round calm-feed-service"
+                  onClick={trackService.onOpen}
+                  aria-label={trackService.ariaLabel}
+                  title={trackService.ariaLabel}
+                  data-feed-action="service"
+                  tabIndex={tab}
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M7 17 17 7M9 7h8v8" />
+                  </svg>
+                </button>
+                <span className="calm-rail-label" aria-hidden="true">{trackService.label}</span>
+              </span>
+            ) : null}
+            <span className="calm-side-action">
+              <button type="button" className="station-feed-action calm-round calm-feed-capture" onClick={onCapture} aria-label={capture.saved ? labels.saved : labels.save} aria-pressed={capture.saved} disabled={!capture.enabled} data-feed-action="capture" tabIndex={tab}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4V3Z" fill={capture.saved ? 'currentColor' : 'none'} /></svg>
+              </button>
+              <span className="calm-rail-label" aria-hidden="true">{labels.railTrack}</span>
+            </span>
+          </div>
         </div>
         <div className="calm-slide-transport">
           <button

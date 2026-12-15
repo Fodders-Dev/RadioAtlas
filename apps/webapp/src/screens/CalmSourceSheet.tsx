@@ -3,27 +3,39 @@ import type { StationLite } from '../types';
 import { useLibrary, usePlayback, useShell } from '../state/RadioContext';
 import { useLocale } from '../state/LocaleContext';
 import { isAiAssistantEnabled } from '../lib/aiChat';
+import { localizedCountry } from '../lib/countryName';
+import { formatLocalizedStationTags } from '../lib/musicShowcaseFilter';
 import { stationGenreSlug } from '../lib/stationGenre';
-import { formatCountryLabel, normalizeStationName, stationLocation, stationTags } from '../lib/stationUtils';
+import { formatCountryLabel, normalizeStationName, stationTags } from '../lib/stationUtils';
 import { StationArtwork } from '../components/StationArtwork';
 import { resolveStationStory, type StationStory } from '../lib/stationStory';
 
-// A source, not a player: what the catalogue knows about a station and the four
-// things a listener does with one — play it, keep it, put it on the map, ask
-// Лира about it. Opening this never changes the air.
+// A source, not a player: what the catalogue knows about a station and the
+// things a listener does with one — play it, keep it, add it to a playlist, put
+// it on the map, ask Лира about it. Opening this never changes the air.
 export function CalmSourceSheet({ station, onClose, onPlay }: { station: StationLite; onClose: () => void; onPlay: (station: StationLite) => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [resolvedStory, setResolvedStory] = useState<{ stationId: string; story: StationStory } | null>(null);
-  const { t } = useLocale();
+  const [playlistOpen, setPlaylistOpen] = useState(false);
+  const [playlistDraft, setPlaylistDraft] = useState('');
+  const { t, locale } = useLocale();
   const { player, queue } = usePlayback();
-  const { isFavorite, toggleFavorite } = useLibrary();
-  const { setGlobeFocusStationId, setActiveSection, requestChat } = useShell();
+  const {
+    isFavorite,
+    toggleFavorite,
+    collections,
+    addStationToCollection,
+    addStationToNewCollection
+  } = useLibrary();
+  const { setGlobeFocusStationId, setActiveSection, requestChat, notify } = useShell();
   useEffect(() => { dialog.current?.showModal(); }, []);
   useEffect(() => {
     const stationId = station.stationuuid;
     const controller = new AbortController();
     let live = true;
     setResolvedStory(null);
+    setPlaylistOpen(false);
+    setPlaylistDraft('');
     void resolveStationStory(stationId, controller.signal).then((story) => {
       if (live && story) setResolvedStory({ stationId, story });
     }).catch(() => undefined);
@@ -33,7 +45,16 @@ export function CalmSourceSheet({ station, onClose, onPlay }: { station: Station
   const playing = current && player.isPlaying;
   const queueEditBlocked = Boolean(player.pending && player.status === 'buffering');
   const genre = stationGenreSlug(station);
-  const tags = stationTags(station, '');
+  const countryText = localizedCountry(station, locale) || formatCountryLabel(station.country);
+  const stateText = formatCountryLabel(station.state);
+  const locationParts = [stateText, countryText].filter(
+    (part, index, all) =>
+      Boolean(part) &&
+      all.findIndex((other) => other?.toLowerCase() === part?.toLowerCase()) === index
+  );
+  const locationText = locationParts.join(', ');
+  const localizedTags = formatLocalizedStationTags(station.tags, locale, 4, station.name).join(' · ');
+  const tags = localizedTags || stationTags(station, '');
   const queued = queue.items.some((item) => item.stationuuid === station.stationuuid);
   const site = station.homepage && /^https?:/.test(station.homepage) ? station.homepage : null;
   const close = () => dialog.current?.close();
@@ -46,11 +67,11 @@ export function CalmSourceSheet({ station, onClose, onPlay }: { station: Station
 
   return <dialog ref={dialog} className="calm-sheet calm-source-sheet" aria-labelledby="calm-source-title" onClose={onClose} data-calm-source={station.stationuuid}>
     <div className="calm-sheet-handle" aria-hidden="true" />
-    <div className="calm-sheet-head"><span className="calm-eyebrow">{t('journal.sourceKicker')} · {formatCountryLabel(station.country)}</span><button className="calm-icon" onClick={close} aria-label={t('common.close')}>×</button></div>
+    <div className="calm-sheet-head"><span className="calm-eyebrow">{[t('journal.sourceKicker'), countryText].filter(Boolean).join(' · ')}</span><button className="calm-icon" onClick={close} aria-label={t('common.close')}>×</button></div>
     <div className="calm-source-profile">
       <StationArtwork station={artworkStation} size="card" className="calm-source-art" />
       <h2 id="calm-source-title">{name}</h2>
-      <p>{[stationLocation(station), genre ? t(`genre.${genre}`) : '', station.language?.split(',')[0]?.trim()].filter(Boolean).join(' · ')}</p>
+      <p>{[locationText, genre ? t(`genre.${genre}`) : '', station.language?.split(',')[0]?.trim()].filter(Boolean).join(' · ')}</p>
       <p className="calm-source-tags">{tags || t('journal.sourceGenres')}</p>
     </div>
     {about && <p className="calm-source-story-description">{about}</p>}
@@ -79,6 +100,79 @@ export function CalmSourceSheet({ station, onClose, onPlay }: { station: Station
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 11h12M3 17h9M18 14l4 3-4 3z" /></svg>
         <span>{t(queued ? 'journal.sourceQueued' : 'journal.sourceQueue')}</span>
       </button>
+      <button
+        className="calm-sheet-row"
+        type="button"
+        aria-expanded={playlistOpen}
+        data-source-playlist-toggle
+        onClick={() => {
+          setPlaylistDraft('');
+          setPlaylistOpen((prev) => !prev);
+        }}
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h11M4 11h11M4 16h7M18 11v8M14 15h8" /></svg>
+        <span>{t('stationTable.addToPlaylist')}</span>
+        <i aria-hidden="true">{playlistOpen ? '−' : '＋'}</i>
+      </button>
+      {playlistOpen ? (
+        <div className="calm-source-playlists" data-source-playlists>
+          {collections.length ? (
+            <div className="calm-source-playlist-list">
+              {collections.map((collection) => {
+                const alreadyAdded = collection.stationIds.includes(station.stationuuid);
+                const isFull = collection.stationIds.length >= 128;
+                return (
+                  <button
+                    key={collection.id}
+                    type="button"
+                    className="calm-source-playlist-item"
+                    disabled={alreadyAdded || isFull}
+                    onClick={() => {
+                      addStationToCollection(collection.id, station);
+                      notify(t('toast.stationAddedToPlaylist', { station: name, playlist: collection.name }));
+                      setPlaylistOpen(false);
+                    }}
+                  >
+                    <span>{collection.name}</span>
+                    <small>
+                      {alreadyAdded
+                        ? t('library.collectionAlreadyHasStation')
+                        : isFull
+                          ? t('library.collectionFull')
+                          : t('library.collectionCount', { count: collection.stationIds.length })}
+                    </small>
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="calm-source-playlist-empty">{t('library.noPlaylistsYet')}</p>
+          )}
+          <form
+            className="calm-source-playlist-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const trimmed = playlistDraft.trim().slice(0, 48);
+              if (!trimmed) return;
+              addStationToNewCollection(trimmed, station);
+              notify(t('toast.stationAddedToPlaylist', { station: name, playlist: trimmed }));
+              setPlaylistDraft('');
+              setPlaylistOpen(false);
+            }}
+          >
+            <input
+              value={playlistDraft}
+              maxLength={48}
+              onChange={(event) => setPlaylistDraft(event.target.value)}
+              placeholder={t('library.createCollectionPrompt')}
+              aria-label={t('library.createCollectionPrompt')}
+            />
+            <button type="submit" disabled={!playlistDraft.trim()}>
+              {t('library.createAndAddToPlaylist')}
+            </button>
+          </form>
+        </div>
+      ) : null}
       {isAiAssistantEnabled() && <button className="calm-sheet-row" onClick={() => { close(); requestChat('', station); }}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 14 9l6.5 2-6.5 2-2 6.5-2-6.5L5.5 11 12 9l2-6.5Z" /></svg>
         <span>{t('journal.sourceLira')}</span><i aria-hidden="true">→</i>

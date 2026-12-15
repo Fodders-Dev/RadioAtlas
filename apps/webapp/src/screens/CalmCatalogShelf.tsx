@@ -4,7 +4,9 @@ import { useCatalog } from '../state/CatalogContext';
 import { useLibrary } from '../state/RadioContext';
 import { useLocale } from '../state/LocaleContext';
 import { StationArtwork } from '../components/StationArtwork';
-import { normalizeStationName, stationLocation } from '../lib/stationUtils';
+import { localizedCountry } from '../lib/countryName';
+import { formatLocalizedStationTags, isMusicShowcaseStation } from '../lib/musicShowcaseFilter';
+import { normalizeStationName } from '../lib/stationUtils';
 
 type Props = {
   cache: Map<string, ShelfSnapshot>;
@@ -21,7 +23,7 @@ export type ShelfSnapshot = { items: StationLite[]; cursor: string | null | unde
 export function CalmCatalogShelf({ query, initial, source, onPlay, rows = false, cache, autoLoad = false }: Props & { autoLoad?: boolean }) {
   const { searchStations } = useCatalog();
   const { isStationHiddenFromRecommendations } = useLibrary();
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const cacheKey = JSON.stringify(query);
   const [snapshot] = useState(() => cache.get(cacheKey));
   const [items, setItems] = useState(() => snapshot?.items || initial.slice(0, rows ? 6 : 12));
@@ -65,17 +67,21 @@ export function CalmCatalogShelf({ query, initial, source, onPlay, rows = false,
       if (alive.current) setLoading(false);
     }
   };
-  const visible = items.filter(station => station.lastcheckok !== 0 && !isStationHiddenFromRecommendations(station.stationuuid));
+  const baseVisible = items.filter(station => station.lastcheckok !== 0 && !isStationHiddenFromRecommendations(station.stationuuid));
+  const curatedVisible = (query.tag || query.mood) ? baseVisible.filter((s) => isMusicShowcaseStation(s)) : baseVisible;
+  const visible = curatedVisible.length ? curatedVisible : baseVisible;
+  const formatShelfLocation = (station: StationLite) =>
+    [station.state?.trim(), localizedCountry(station, locale)].filter(Boolean).join(', ');
 
   return <div className="calm-catalog-shelf" data-catalog-query={query.country || query.mood || query.tag}>
     <div ref={list} onScroll={event => { scrollLeft.current = event.currentTarget.scrollLeft; }} className={rows ? 'calm-destinations' : 'calm-station-shelf'} aria-busy={loading}>
       {visible.map((station, index) => rows ?
         <button className="calm-destination" key={station.stationuuid} data-discovery-station={station.stationuuid} onClick={() => onPlay(station, visible, source)}>
           <span className="calm-station-number" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span><StationArtwork station={station} size="sm" />
-          <span><strong>{normalizeStationName(station.name)}</strong><small>{stationLocation(station)}</small><em>{station.tags.split(',').map(tag => tag.trim()).filter(Boolean).slice(0, 3).join(' · ')}</em></span><i aria-hidden="true">▶</i>
+          <span><strong>{normalizeStationName(station.name)}</strong><small>{formatShelfLocation(station)}</small><em>{formatLocalizedStationTags(station.tags, locale, 3, station.name).join(' · ')}</em></span><i aria-hidden="true">▶</i>
         </button> :
         <button key={station.stationuuid} className="calm-station-tile" data-shelf-station={station.stationuuid} onClick={() => onPlay(station, visible, source)}>
-          <div><StationArtwork station={station} size="sm" /><i aria-hidden="true">▶</i></div><strong>{normalizeStationName(station.name)}</strong><small>{stationLocation(station)}</small>
+          <div><StationArtwork station={station} size="sm" /><i aria-hidden="true">▶</i></div><strong>{normalizeStationName(station.name)}</strong><small>{formatShelfLocation(station)}</small>
         </button>)}
     </div>
     <div className="calm-shelf-footer">

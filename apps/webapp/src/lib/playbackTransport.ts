@@ -33,11 +33,109 @@ const normalizeBase = (value?: string) => (value ? value.replace(/\/+$/, '') : '
 // direct MP3 would turn our server into the default bandwidth path.
 const PROXY_FIRST_UPSTREAM_HOSTS = new Set(['radio.gamesboro.org']);
 
+export const DIRECT_FAILURE_MEMORY_MS = 60 * 60 * 1000;
+const MAX_DIRECT_FAILURE_HOSTS = 2000;
+const MAX_PERSISTED_DIRECT_FAILURE_HOSTS = 64;
+const DIRECT_FAILURE_STORAGE_KEY = 'radio:direct-cors-fail:v1';
+const directCandidateFailures = new Map<string, number>();
+let directFailureStorageHydrated = false;
+
+const hydrateDirectFailuresFromStorage = (now = Date.now()) => {
+  if (directFailureStorageHydrated) return;
+  directFailureStorageHydrated = true;
+  if (typeof window === 'undefined') return;
+  try {
+    const raw = window.sessionStorage?.getItem(DIRECT_FAILURE_STORAGE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== 'object') return;
+    for (const [host, ts] of Object.entries(parsed)) {
+      if (typeof host === 'string' && typeof ts === 'number' && Number.isFinite(ts)) {
+        if (now - ts < DIRECT_FAILURE_MEMORY_MS && !directCandidateFailures.has(host)) {
+          directCandidateFailures.set(host.toLowerCase(), ts);
+        }
+      }
+    }
+  } catch {
+    // sessionStorage unavailable or malformed; in-memory fallback still works
+  }
+};
+
+const persistDirectFailuresToStorage = (now = Date.now()) => {
+  if (typeof window === 'undefined') return;
+  try {
+    const freshEntries = [...directCandidateFailures.entries()]
+      .filter(([, ts]) => now - ts < DIRECT_FAILURE_MEMORY_MS)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, MAX_PERSISTED_DIRECT_FAILURE_HOSTS);
+    if (freshEntries.length === 0) {
+      window.sessionStorage?.removeItem(DIRECT_FAILURE_STORAGE_KEY);
+      return;
+    }
+    window.sessionStorage?.setItem(
+      DIRECT_FAILURE_STORAGE_KEY,
+      JSON.stringify(Object.fromEntries(freshEntries))
+    );
+  } catch {
+    // private mode / storage quota; safe to ignore
+  }
+};
+
+export const resetDirectCandidateFailureMemory = () => {
+  directCandidateFailures.clear();
+  directFailureStorageHydrated = true;
+  if (typeof window !== 'undefined') {
+    try {
+      window.sessionStorage?.removeItem(DIRECT_FAILURE_STORAGE_KEY);
+    } catch {
+      // ignore storage errors
+    }
+  }
+};
+
+export const reloadDirectCandidateFailureMemoryForTests = () => {
+  directCandidateFailures.clear();
+  directFailureStorageHydrated = false;
+};
+
+export const noteDirectCandidateFailure = (url: string, now = Date.now()) => {
+  if (!url || url.includes('/stream?url=')) return;
+  try {
+    hydrateDirectFailuresFromStorage(now);
+    const host = new URL(url).host.toLowerCase();
+    if (!host) return;
+    directCandidateFailures.set(host, now);
+    if (directCandidateFailures.size > MAX_DIRECT_FAILURE_HOSTS) {
+      const oldest = [...directCandidateFailures.entries()].sort((a, b) => a[1] - b[1])[0];
+      if (oldest) directCandidateFailures.delete(oldest[0]);
+    }
+    persistDirectFailuresToStorage(now);
+  } catch {
+    // ignore malformed candidate URLs
+  }
+};
+
+export const hasRecentDirectCandidateFailure = (url: string, now = Date.now()): boolean => {
+  try {
+    hydrateDirectFailuresFromStorage(now);
+    const host = new URL(url).host.toLowerCase();
+    const failedAt = directCandidateFailures.get(host);
+    if (failedAt === undefined) return false;
+    if (now - failedAt < DIRECT_FAILURE_MEMORY_MS) return true;
+    directCandidateFailures.delete(host);
+    persistDirectFailuresToStorage(now);
+    return false;
+  } catch {
+    return false;
+  }
+};
+
 const shouldPreferProxyForUpstream = (url: string) => {
   try {
     const parsed = new URL(url);
     return (
       PROXY_FIRST_UPSTREAM_HOSTS.has(parsed.hostname.toLowerCase()) ||
+      hasRecentDirectCandidateFailure(url) ||
       (parsed.hostname === 'spritelayerradio.com' &&
         parsed.pathname === '/listen/namkocom_radio/namkocom.mp3')
     );
@@ -117,13 +215,14 @@ const buildUrlVariants = (url: string) => {
 
 export const shouldAttemptStreamExtraction = (url: string) => !isDirectAudioUrl(url) && !isHls(url);
 
-export const needsApiAssist = (station: StationLite, sourceUrls: string[]) =>
+export const needsApiAssist = (_station: StationLite, sourceUrls: string[]) =>
   sourceUrls.some(
     (url) =>
       url.startsWith('http://') ||
       isHls(url) ||
       (shouldForceProxyStreaming() && url.startsWith('https://')) ||
-      (isSecureProxyContext() && url.startsWith('https://'))
+      (isSecureProxyContext() && url.startsWith('https://')) ||
+      hasRecentDirectCandidateFailure(url)
   );
 
 const modeForUrl = (url: string, isFallback: boolean): PlaybackCandidate['mode'] => {

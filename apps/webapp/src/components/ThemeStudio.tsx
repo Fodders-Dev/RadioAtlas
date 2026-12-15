@@ -109,7 +109,7 @@ export const ThemeStudioSheet = ({ open, onClose }: ThemeStudioSheetProps) => {
     <SettingsSheet
       open={open}
       onClose={onClose}
-      kicker={t('theme.kicker')}
+      kicker={t('journal.appearance')}
       title={t('theme.title')}
       cardClassName="settings-sheet-card--bottom"
     >

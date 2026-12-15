@@ -12,10 +12,13 @@ import { FeedWaveform } from '../components/FeedWaveform';
 import { FeedPlayerTools } from '../components/FeedPlayerTools';
 import { CALM_PREVIEW } from '../lib/calmPreview';
 import { isAiAssistantEnabled } from '../lib/aiChat';
+import { getLastNonFeedSection } from '../lib/sectionReturnMemory';
+import { isMusicShowcaseStation } from '../lib/musicShowcaseFilter';
 import { CalmFeedCard } from './CalmFeedCard';
 import { resolveNowPlayingTrust } from '../lib/trackTrust';
 import { formatSleepRemaining } from '../lib/sleepTimer';
 import { CalmTimerSheet } from '../components/CalmTimerSheet';
+import { useTrackServiceOpener } from '../components/TrackServiceMenu';
 import { FeedQueuePeek } from './FeedQueuePeek';
 import { StationBackdrop } from '../components/StationBackdrop';
 import { createAutoplaySettler, resolveFeedEntry } from '../lib/feedAutoplay';
@@ -26,7 +29,7 @@ import { buildStationFeed, isFeedStationEligible } from '../lib/stationFeed';
 import { normalizeStationName, stationLocation, stationTags } from '../lib/stationUtils';
 import { localizedCountry } from '../lib/countryName';
 import { StationArtwork } from '../components/StationArtwork';
-import { prewarmStation } from '../lib/streamPrewarm';
+import { prewarmStations } from '../lib/streamPrewarm';
 import {
   isStationHardHiddenByPlayability,
   isStationHardHiddenByUpstream
@@ -58,7 +61,7 @@ const FEED_SOURCE_ID = 'discovery-feed';
 // quiet for the settle window — so a fast flick through five cards plays once,
 // not five times (see feedAutoplay.test.ts).
 const LANDING_RATIO = 0.6;
-const SETTLE_MS = 220;
+const SETTLE_MS = 115;
 // Only ±2 cards around focus mount their heavy content (backdrop + cover image +
 // — for the focused card only — the 30Hz audio subscription). Every card still
 // renders a full-height spacer so scroll height and snap points stay correct.
@@ -610,7 +613,9 @@ export const StationFeed = () => {
     // as broken. Merge in the station cache exactly as Home does (Home.tsx), which
     // needs no API change and cannot affect card 0 (that is `pinFirst`, not deck
     // contents).
-    const pool = mergeUnique(summaryPool, volatile.known);
+    const rawPool = mergeUnique(summaryPool, volatile.known);
+    const musicPool = CALM_PREVIEW ? rawPool.filter((candidate) => isMusicShowcaseStation(candidate)) : rawPool;
+    const pool = musicPool.length >= 8 ? musicPool : rawPool;
 
     // Liveness gate: drop anything broken/suppressed so the feed never autoplays
     // a dead stream on a swipe. Mirrors filterStationsByPlayability + the upstream
@@ -664,10 +669,18 @@ export const StationFeed = () => {
   // «Популярное» is the first consumer. Both fields are server-ranked
   // (clicktrend / votes); the client can order by them but can never print a
   // number, because toStationLite strips the counts.
-  const popularSource = useMemo(
-    () => mergeUnique(summary?.trending ?? [], summary?.topVoted ?? []),
-    [summary]
-  );
+  const trendingSource = useMemo(() => {
+    const raw = summary?.trending ?? [];
+    if (!CALM_PREVIEW) return raw;
+    const curated = raw.filter((candidate) => isMusicShowcaseStation(candidate));
+    return curated.length ? curated : raw;
+  }, [summary]);
+  const popularSource = useMemo(() => {
+    const raw = mergeUnique(summary?.trending ?? [], summary?.topVoted ?? []);
+    if (!CALM_PREVIEW) return raw;
+    const curated = raw.filter((candidate) => isMusicShowcaseStation(candidate));
+    return curated.length ? curated : raw;
+  }, [summary]);
   // Availability is read from the deck's SNAPSHOTTED ledger, not from live
   // `stationExposure`, so the chip set cannot change shape underneath the user
   // mid-session (the ledger is flushed on close, but React state could still
@@ -687,7 +700,7 @@ export const StationFeed = () => {
     const sources = resolveFeedFilterSources({
       filter: feedFilter,
       taste: baseDeck.taste,
-      trending: summary?.trending ?? [],
+      trending: trendingSource,
       popular: popularSource,
       exposure: baseDeck.exposure
     });
@@ -833,7 +846,7 @@ export const StationFeed = () => {
 
   const handleClose = useCallback(() => {
     settler.cancel();
-    setActiveSection('home');
+    setActiveSection(CALM_PREVIEW ? getLastNonFeedSection() : 'home');
   }, [settler, setActiveSection]);
 
   const openQueue = useCallback(() => {
@@ -929,7 +942,7 @@ export const StationFeed = () => {
       currentIdRef.current ?? restoredQueueId
     );
     setVisibleIndex(index);
-    if (autoplayInitial) {
+    if (autoplayInitial && !CALM_PREVIEW) {
       settler.notify(index);
       return;
     }
@@ -948,11 +961,17 @@ export const StationFeed = () => {
     setVisibleLimit((current) => Math.min(feedStations.length, current + FEED_VISIBLE_BATCH));
   }, [feedStations.length, visibleFeedStations.length, visibleIndex, visibleLimit]);
 
-  // Pre-warm the connection to the NEXT card so swiping to it skips the cold
-  // DNS/TLS connect (direct streams only; proxied ones already hit the app origin).
+  // Pre-warm the connection to the NEXT two cards so swiping skips cold handshakes.
   useEffect(() => {
-    prewarmStation(visibleFeedStations[visibleIndex + 1]);
-  }, [visibleFeedStations, visibleIndex]);
+    prewarmStations(
+      [
+        visibleFeedStations[visibleIndex + 1],
+        visibleFeedStations[visibleIndex + 2],
+        visibleFeedStations[visibleIndex + 3]
+      ],
+      { activePlayback: player.isPlaying || player.status === 'buffering' }
+    );
+  }, [player.isPlaying, player.status, visibleFeedStations, visibleIndex]);
 
   useEffect(() => {
     cardRefs.current = cardRefs.current.slice(0, visibleFeedStations.length);
@@ -1229,7 +1248,9 @@ export const StationFeed = () => {
     lira: t('journal.feedLira'), tools: t('dock.more'), place: t('journal.feedPlace'), nowPlaying: t('journal.feedNowPlaying'), lastFind: t('journal.feedLastFind'),
     noTrack: t('journal.feedNoTrack'), startToCatch: t('journal.feedStartToCatch'), onAir: t('journal.feedOnAir'), pausedStatus: t('journal.feedPaused'),
     idleStatus: t('journal.feedIdle'), connecting: t('journal.feedConnecting'), failed: t('journal.feedFailed'),
-    prev: t('journal.feedPrev'), next: t('journal.feedNext'), timer: t('settings.sleepTimerLabel'), hint: t('journal.feedHint'),
+    prev: t('journal.feedPrev'), next: t('journal.feedNext'), timer: t('settings.sleepTimerLabel'),
+    collapse: locale.toLowerCase().startsWith('ru') ? 'Свернуть плеер' : 'Minimize player',
+    hint: t('journal.feedHint'),
     volume: t('journal.feedVolume'), liveMusic: t('journal.feedLiveMusic'), queueEnd: t('journal.queueEnd'), queueContinue: t('journal.queueContinue'), railStation: t('journal.railStation'), railTrack: t('journal.railTrack'), railVolume: t('journal.railVolume'), railLira: t('journal.railLira'), railMore: t('journal.railMore'),
     sceneWords: {
       pop: t('journal.sceneWords.pop'), rock: t('journal.sceneWords.rock'), electronic: t('journal.sceneWords.electronic'), jazz: t('journal.sceneWords.jazz'),
@@ -1238,6 +1259,7 @@ export const StationFeed = () => {
     }
   };
   const aiEnabled = isAiAssistantEnabled();
+  const { preferredShortLabel, openTrackInService, pickerModal } = useTrackServiceOpener();
   // The A4 Feed: one status per card, derived from the player and nothing else.
   const cardStatus = (isCurrent: boolean): 'idle' | 'playing' | 'paused' | 'connecting' | 'error' => {
     if (!isCurrent) return 'idle';
@@ -1448,35 +1470,61 @@ export const StationFeed = () => {
                   cardRefs.current[index] = node;
                 }}
               >
-                {windowed && CALM_PREVIEW ? (
-                  <CalmFeedCard
-                    station={station}
-                    active={active}
-                    isCurrent={listenerStation?.stationuuid === station.stationuuid}
-                    isPlaying={isCurrent && player.isPlaying}
-                    status={cardStatus(listenerStation?.stationuuid === station.stationuuid)}
-                    liveTrack={isCurrent && trustedTrack ? trustedTrack : null}
-                    lastFind={!(isCurrent && trustedTrack) && lastTrack ? lastTrack : null}
-                    favorite={isFavorite(station.stationuuid)}
-                    aiEnabled={aiEnabled}
-                    subscribe={player.subscribeVisualizer}
-                    capture={{ enabled: isCurrent && Boolean(trustedTrack), saved: isCurrent && Boolean(trustedTrack && trackHistory.some(f => f.stationId === station.stationuuid && f.track === trustedTrack)) }}
-                    onTogglePlayback={() => handleTogglePlayback(station)}
-                    onToggleFavorite={() => toggleFavorite(station)}
-                    onCapture={() => { if (isCurrent && trustedTrack) void copyTrack(); }}
-                    onAskLira={() => askLira(station)}
-                    onOpenPlace={() => openPlace(station)}
-                    onOpenTools={() => handleOpenPlayer(station)}
-                    index={index}
-                    onStep={(delta) => stepBy(delta)}
-                    canStep={{ prev: index > 0, next: index < visibleFeedStations.length - 1 }}
-                    timer={{ label: sleepTimer.active ? formatSleepRemaining(sleepTimer.remainingMs) : '', active: sleepTimer.active, onOpen: () => { settler.cancel(); setTimerOpen(true); } }}
-                    labels={calmLabels}
-                    queue={{ label: queueButtonLabel, source: queueButtonSource, ariaLabel: `${queueButtonLabel}: ${t(queueMode ? 'library.openQueueAction' : 'journal.queuePeekOpenDeckAction')}` }}
-                    onOpenQueue={openQueue}
-                    onContinue={queueMode ? () => onContextChip('picks') : undefined}
-                  />
-                ) : windowed ? (
+                {windowed && CALM_PREVIEW ? (() => {
+                  const activeLiveTrack = isCurrent && trustedTrack ? trustedTrack : null;
+                  const activeLastFind = !activeLiveTrack && lastTrack ? lastTrack : null;
+                  const cardTrack = activeLiveTrack || activeLastFind;
+                  const captureSaved = isCurrent && Boolean(
+                    trustedTrack &&
+                    trackHistory.some((f) => f.stationId === station.stationuuid && f.track === trustedTrack)
+                  );
+                  return (
+                    <CalmFeedCard
+                      station={station}
+                      active={active}
+                      isCurrent={listenerStation?.stationuuid === station.stationuuid}
+                      isPlaying={isCurrent && player.isPlaying}
+                      status={cardStatus(listenerStation?.stationuuid === station.stationuuid)}
+                      liveTrack={activeLiveTrack}
+                      lastFind={activeLastFind}
+                      favorite={isFavorite(station.stationuuid)}
+                      aiEnabled={aiEnabled}
+                      subscribe={player.subscribeVisualizer}
+                      capture={{ enabled: isCurrent && Boolean(trustedTrack), saved: captureSaved }}
+                      trackService={cardTrack ? {
+                        label: preferredShortLabel ?? (locale.toLowerCase().startsWith('ru') ? 'Сервис' : 'Service'),
+                        ariaLabel: preferredShortLabel
+                          ? `${t('journal.openTrackInNamed', { service: preferredShortLabel })}: ${cardTrack}`
+                          : `${t('journal.openTrackInService')}: ${cardTrack}`,
+                        onOpen: () => {
+                          settler.cancel();
+                          openTrackInService(cardTrack, {
+                            onBeforeOpen: () => {
+                              if (isCurrent && trustedTrack && !captureSaved) {
+                                void copyTrack();
+                              }
+                            }
+                          });
+                        }
+                      } : null}
+                      onTogglePlayback={() => handleTogglePlayback(station)}
+                      onToggleFavorite={() => toggleFavorite(station)}
+                      onCapture={() => { if (isCurrent && trustedTrack) void copyTrack(); }}
+                      onAskLira={() => askLira(station)}
+                      onOpenPlace={() => openPlace(station)}
+                      onOpenTools={() => handleOpenPlayer(station)}
+                      onCollapse={handleClose}
+                      index={index}
+                      onStep={(delta) => stepBy(delta)}
+                      canStep={{ prev: index > 0, next: index < visibleFeedStations.length - 1 }}
+                      timer={{ label: sleepTimer.active ? formatSleepRemaining(sleepTimer.remainingMs) : '', active: sleepTimer.active, onOpen: () => { settler.cancel(); setTimerOpen(true); } }}
+                      labels={calmLabels}
+                      queue={{ label: queueButtonLabel, source: queueButtonSource, ariaLabel: `${queueButtonLabel}: ${t(queueMode ? 'library.openQueueAction' : 'journal.queuePeekOpenDeckAction')}` }}
+                      onOpenQueue={openQueue}
+                      onContinue={queueMode ? () => onContextChip('picks') : undefined}
+                    />
+                  );
+                })() : windowed ? (
                   <FeedCard
                     station={station}
                     active={active}
@@ -1566,5 +1614,5 @@ export const StationFeed = () => {
     onSelect={handleQueuePeekSelect}
     onEditQueue={openLibraryQueue}
     restoreFocusTo={restoreQueuePeekFocus}
-  />}{toolsStation && <FeedPlayerTools station={toolsStation} onClose={closeTools} filters={CALM_PREVIEW ? { chips: contextChips, active: activeContextChip, label: t('journal.feedFilters'), onSelect: (id) => { closeTools(); onContextChip(id); } } : undefined} />}{timerOpen && <CalmTimerSheet onClose={() => setTimerOpen(false)} />}</>;
+  />}{toolsStation && <FeedPlayerTools station={toolsStation} onClose={closeTools} filters={CALM_PREVIEW ? { chips: contextChips, active: activeContextChip, label: t('journal.feedFilters'), onSelect: (id) => { closeTools(); onContextChip(id); } } : undefined} />}{timerOpen && <CalmTimerSheet onClose={() => setTimerOpen(false)} />}{pickerModal}</>;
 };

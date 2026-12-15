@@ -3,6 +3,7 @@ import { useCatalog } from '../state/CatalogContext';
 import { useLocale } from '../state/LocaleContext';
 import { useLibrary } from '../state/RadioContext';
 import { localizedCountry } from '../lib/countryName';
+import { isMusicShowcaseStation, matchesExactMusicalTag } from '../lib/musicShowcaseFilter';
 import type { StationLite } from '../types';
 import { CalmStationRow } from './CalmStationRow';
 
@@ -43,14 +44,17 @@ export function CalmCrossroads({ memory, countries, onOpen, onPlay, onSource, on
     if (!enabled) return;
     let alive = true;
     setStatus('loading'); setItems([]); setTotal(null);
-    void searchStations({ country: country || undefined, tag, tagExact: true, limit: 6, allowFallback: false }).then(result => {
+    void searchStations({ country: country || undefined, tag, tagExact: true, limit: 12, allowFallback: false }).then(result => {
       if (!alive) return;
-      setItems(result.items.filter(s => s.lastcheckok !== 0));
+      const aliveStations = result.items.filter(s => s.lastcheckok !== 0);
+      const showcase = aliveStations.filter(s => isMusicShowcaseStation(s));
+      const exact = showcase.filter(s => matchesExactMusicalTag(s, tag));
+      setItems((exact.length ? exact : showcase.length ? showcase : aliveStations).slice(0, 6));
       setTotal(result.total); setStatus('ready');
       // The unfiltered-country query supplies all catalogue destinations for
       // this sound; changing country must not shrink the selector to itself.
       if (!country) {
-        memory.countries = result.facets.countries.filter(name => name && name !== 'All');
+        memory.countries = result.facets.countries.filter(name => name && name !== 'All' && !/^antarctica$/i.test(name));
         setOptions(memory.countries);
       }
     }).catch(() => { if (alive) setStatus('error'); });

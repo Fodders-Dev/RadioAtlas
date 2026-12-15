@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { StationLite } from '../types';
-import { buildCalmCountryDecks, nextCalmCountryDeck } from './calmHomeStations';
+import {
+  buildCalmCountryDecks,
+  diversifyCalmPoolByCountry,
+  nextCalmCountryDeck
+} from './calmHomeStations';
 
 const station = (stationuuid: string, country: string, countrycode = '', overrides: Partial<StationLite> = {}): StationLite & { countrycode: string } => ({
   stationuuid, name: stationuuid, url: `https://radio.example/${stationuuid}`, url_resolved: `https://radio.example/${stationuuid}`,
@@ -37,5 +41,24 @@ describe('calm Home country decks', () => {
     expect(nextCalmCountryDeck(decks, pool[2])?.key).toBe('country:DE');
     expect(nextCalmCountryDeck(decks, null)?.key).toBe('country:DE');
     expect(nextCalmCountryDeck(decks.slice(0, 1), pool[0])).toBeNull();
+  });
+
+  it('interleaves multi-country pools so a single country never monopolizes the opening rows', () => {
+    const pool = [
+      station('cy-1', 'Cyprus', 'CY'),
+      station('cy-2', 'Cyprus', 'CY'),
+      station('cy-3', 'Cyprus', 'CY'),
+      station('cy-4', 'Cyprus', 'CY'),
+      station('de-1', 'Germany', 'DE'),
+      station('de-2', 'Germany', 'DE'),
+      station('jp-1', 'Japan', 'JP'),
+      station('fr-1', 'France', 'FR')
+    ];
+    const diversified = diversifyCalmPoolByCountry(pool);
+    expect(diversified[0]?.stationuuid).toBe('cy-1');
+    // The first 4 stations cover 4 distinct countries instead of 4 Cyprus rows.
+    const firstFourCountries = new Set(diversified.slice(0, 4).map((s) => s.country));
+    expect(firstFourCountries.size).toBe(4);
+    expect(diversified).toHaveLength(pool.length);
   });
 });

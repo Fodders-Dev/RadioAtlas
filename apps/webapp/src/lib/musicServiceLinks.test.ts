@@ -8,6 +8,11 @@ describe('cleanTrackQuery', () => {
     expect(cleanTrackQuery('I Feel the Love Between Us by Sara Groves - walmradio.com')).toBe(
       'I Feel the Love Between Us by Sara Groves'
     );
+    expect(
+      cleanTrackQuery(
+        'Lotus Land by Andre Kostelanetz & His Orchestra - Classic Vinyl on walmradio.com'
+      )
+    ).toBe('Lotus Land by Andre Kostelanetz & His Orchestra');
     expect(cleanTrackQuery('Кино — Группа крови (radiorecord.ru)')).toBe('Кино — Группа крови');
     expect(cleanTrackQuery('Artist - Title | radio.example')).toBe('Artist - Title');
   });
@@ -57,6 +62,7 @@ describe('buildMusicServiceLinks', () => {
     expect(byService.vk).toContain('vk.com/audio?q=');
     expect(byService.spotify).toContain('open.spotify.com/search/');
     expect(byService.soundcloud).toContain('soundcloud.com/search?q=');
+    expect(byService.ytmusic).toContain('music.youtube.com/search?q=');
     expect(byService.youtube).toContain('youtube.com/results?search_query=');
   });
 

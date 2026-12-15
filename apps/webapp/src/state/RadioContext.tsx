@@ -17,6 +17,7 @@ import type {
   StationLite
 } from '../types';
 import { normalizeStationName, toLite } from '../lib/stationUtils';
+import { CALM_PREVIEW } from '../lib/calmPreview';
 import { useSleepTimer } from '../lib/sleepTimer';
 import { useOutputDeviceGuard } from '../lib/outputDeviceGuard';
 import {
@@ -2628,7 +2629,7 @@ export const RadioProvider = ({ children }: { children: ReactNode }) => {
       { dedupeKey: `find_captured:${station.stationuuid}:${Date.now()}` }
     );
 
-    notify(t(clipboard === 'ok' ? 'toast.findSaved' : 'toast.findSavedNoCopy'));
+    notify(t(CALM_PREVIEW || clipboard === 'ok' ? 'toast.findSaved' : 'toast.findSavedNoCopy'));
   };
 
   const queue = useMemo<QueueState>(

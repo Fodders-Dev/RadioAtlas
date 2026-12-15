@@ -47,7 +47,7 @@ export const rewriteM3U8 = (body: string, sourceUrl: string, proxyBase: string) 
  *   2. an origin that fails the upgrade is remembered, so the next play of any
  *      station on that host skips the probe entirely and starts at HTTP speed.
  */
-export const SPECULATIVE_HTTPS_TIMEOUT_MS = 1500;
+export const SPECULATIVE_HTTPS_TIMEOUT_MS = 550;
 /** How long a failed upgrade is remembered. Long enough to cover a listening
  *  session, short enough that a host adding TLS is picked up the same day. */
 export const HTTPS_UPGRADE_MEMORY_MS = 60 * 60 * 1000;

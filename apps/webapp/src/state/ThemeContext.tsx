@@ -412,7 +412,8 @@ export const ThemeProvider = ({ children }: { children: ReactNode }) => {
       // never have collided with the picker (every render id WAS a
       // selectable theme); now telegram-auto is render-only and the
       // picker must continue to reflect localStorage truth.
-      currentThemeId,
+      currentThemeId:
+        effectiveThemeId === TELEGRAM_AUTO_THEME_ID ? currentThemeId : effectiveThemeId,
       availableThemes,
       customThemes,
       ready,
@@ -432,6 +433,7 @@ export const ThemeProvider = ({ children }: { children: ReactNode }) => {
       currentTheme,
       currentThemeId,
       customThemes,
+      effectiveThemeId,
       getAssetUrl,
       ensureThemeAssets,
       isThemeUnlocked,

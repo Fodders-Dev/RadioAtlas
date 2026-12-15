@@ -546,7 +546,9 @@ export const GlobeExplorer = () => {
   const placePoint = listTitle === 'place' && areaIds?.[0] ? pointsById.get(areaIds[0]) : null;
   const listHint = placePoint
     ? [pointLocation(placePoint), formatCountryLabel(placePoint.country)].filter(Boolean).join(' · ')
-    : t('mapExplorer.listHint');
+    : genre
+      ? t(`mapExplorer.families.${genre}`)
+      : '';
 
   const panelHeader = (
     <header className="explorer-heading">
@@ -559,7 +561,9 @@ export const GlobeExplorer = () => {
         onClick={() => setPanelSize(expanded ? 'normal' : 'expanded')}
       >
         <strong>{title}</strong>
-        <small>{listReady ? listHint : pointsError ? t('mapExplorer.loadError') : t('mapExplorer.loading')}</small>
+        {!listReady || listHint ? (
+          <small>{listReady ? listHint : pointsError ? t('mapExplorer.loadError') : t('mapExplorer.loading')}</small>
+        ) : null}
       </button>
       <button className="explorer-icon" type="button" aria-label={t('mapExplorer.searchArea')} onClick={openSearch}>
         <Icon name="search" />

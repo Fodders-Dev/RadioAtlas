@@ -67,3 +67,54 @@ export const nextCalmCountryDeck = (
   }
   return null;
 };
+
+/**
+ * Interleaves Home's frozen showcase pool by country while preserving `pool[0]`
+ * (the Golden Start hero station) and the relative quality order within each
+ * country bucket. Rotating the hero's own country bucket to the end of each
+ * round prevents a single country (e.g. 6 Cyprus stations) from monopolizing
+ * the first visible page of «Эфиры сейчас».
+ */
+export const diversifyCalmPoolByCountry = (pool: StationLite[]): StationLite[] => {
+  if (pool.length <= 2) return pool;
+  const lead = pool[0]!;
+  const leadCountry = countryKey(lead);
+  const buckets = new Map<string, StationLite[]>();
+
+  for (let i = 1; i < pool.length; i += 1) {
+    const item = pool[i]!;
+    const key = countryKey(item) || `unknown:${item.stationuuid}`;
+    const existing = buckets.get(key);
+    if (existing) existing.push(item);
+    else buckets.set(key, [item]);
+  }
+
+  if (buckets.size <= 1) return pool;
+
+  const orderedKeys = [...buckets.keys()];
+  if (leadCountry && buckets.has(leadCountry)) {
+    const idx = orderedKeys.indexOf(leadCountry);
+    if (idx >= 0) {
+      orderedKeys.splice(idx, 1);
+      orderedKeys.push(leadCountry);
+    }
+  }
+
+  const cursors = new Map<string, number>(orderedKeys.map((key) => [key, 0]));
+  const result: StationLite[] = [lead];
+  let remaining = pool.length - 1;
+
+  while (remaining > 0) {
+    for (const key of orderedKeys) {
+      const list = buckets.get(key)!;
+      const cursor = cursors.get(key)!;
+      if (cursor < list.length) {
+        result.push(list[cursor]!);
+        cursors.set(key, cursor + 1);
+        remaining -= 1;
+      }
+    }
+  }
+
+  return result;
+};

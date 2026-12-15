@@ -18,6 +18,8 @@ type Props = {
   country: string;
   details: string;
   track: string;
+  trackSaved?: boolean;
+  trackServiceLabel?: string;
   favorite: boolean;
   isPlaying: boolean;
   canRetry: boolean;
@@ -32,6 +34,8 @@ type Props = {
   onToggleFavorite: () => void;
   onDiscover: () => void;
   onSource: () => void;
+  onCatchTrack?: () => void;
+  onOpenTrackService?: () => void;
 };
 
 const Icon = ({ d }: { d: string }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>;
@@ -40,8 +44,10 @@ const NEXT = 'M6 5l11 7-11 7V5ZM19 5v14';
 const INFO = 'M12 10.5v5M12 7.5h.01';
 const PLAY = 'M7 4l13 8-13 8V4z';
 const HEART = 'M12 21.2l-1.4-1.3C5.4 15.4 2 12.3 2 8.4 2 5.6 4.2 3.5 7 3.5c1.6 0 3.2.7 4.2 2 1-1.3 2.6-2 4.2-2 2.8 0 5 2.1 5 4.9 0 3.9-3.4 7-8.6 11.4z';
+const BOOKMARK = 'M6 3h12v18l-6-4-6 4V3Z';
+const EXTERNAL = 'M7 17L17 7M9 7h8v8';
 
-export function CalmDiscoveryStage({ station, status, statusLabel, country, details, track, favorite, isPlaying, canRetry, nextStations, hasNext, hasPrevious, canDiscover, onPlay, onNext, onPrevious, onSelectStation, onToggleFavorite, onDiscover, onSource }: Props) {
+export function CalmDiscoveryStage({ station, status, statusLabel, country, details, track, trackSaved = false, trackServiceLabel, favorite, isPlaying, canRetry, nextStations, hasNext, hasPrevious, canDiscover, onPlay, onNext, onPrevious, onSelectStation, onToggleFavorite, onDiscover, onSource, onCatchTrack, onOpenTrackService }: Props) {
   const { t, locale } = useLocale();
   const [resolvedStory, setResolvedStory] = useState<{ stationId: string; story: StationStory } | null>(null);
   const [arrival, setArrival] = useState<{ stationId: string; direction: 'next' | 'previous' } | null>(null);
@@ -85,9 +91,15 @@ export function CalmDiscoveryStage({ station, status, statusLabel, country, deta
     return () => { live = false; controller.abort(); };
   }, [station.stationuuid]);
   const name = normalizeStationName(station.name);
-  const playLabel = canRetry ? t('journal.stageRetry') : isPlaying ? t('common.pause') : t('common.play');
+  const playLabel = canRetry
+    ? t('journal.stageRetry')
+    : status === 'buffering'
+      ? t('journal.feedConnecting')
+      : isPlaying
+        ? t('common.pause')
+        : t('common.play');
   const nextLabel = t('journal.stageNext');
-  const statusText = status === 'idle' ? t('journal.stageReady') : statusLabel;
+  const statusText = status === 'idle' || status === 'paused' ? t('journal.stageReady') : statusLabel;
   const family = stationGenreFamily(station) ?? 'pop';
   const genreSlug = stationGenreSlug(station);
   const story = resolvedStory?.stationId === station.stationuuid ? resolvedStory.story : null;
@@ -109,7 +121,7 @@ export function CalmDiscoveryStage({ station, status, statusLabel, country, deta
 
   return <section className="calm-discovery-stage" data-calm-offer={station.stationuuid} data-calm-air={status === 'playing' ? 'on' : status} data-calm-discovery-stage data-stage-status={status} data-genre-family={family} data-stage-turn={arrival?.stationId === station.stationuuid ? `${arrival.stationId}:${arrival.direction}` : undefined} aria-label={t('journal.stageLabel')}>
     <div ref={stackRef} className="calm-stage-deck" data-stage-cover-stack data-stage-preview-count={Math.min(nextStations.length, 2)} role="group" aria-label={t('journal.sourceOpen', { name })} onPointerDown={interruptArrival}>
-      <article ref={cardRef} className="calm-stage-card" data-calm-card-current>
+      <article ref={cardRef} className="calm-stage-card" data-calm-card-current data-has-track={track ? 'true' : undefined}>
         <div className="calm-stage-art" aria-hidden="true">
           <span className="calm-stage-art-disc" />
           <span className="calm-stage-art-orbit" />
@@ -140,7 +152,42 @@ export function CalmDiscoveryStage({ station, status, statusLabel, country, deta
           </div>
           {(description || fallbackDetail) && <p className="calm-stage-description">{description || fallbackDetail}</p>}
           {artists.length > 0 && <p className="calm-stage-artists"><span>{t('journal.stageStoryArtists')}</span> {artists.join(' · ')}</p>}
-          {track && <p className="calm-stage-track" title={track}>{track}</p>}
+          {track && (onCatchTrack || onOpenTrackService) ? (
+            <div className="calm-stage-track-bar" data-stage-track-bar data-dock-swipe-ignore>
+              <p className="calm-stage-track" title={track}>{track}</p>
+              <div className="calm-stage-track-actions">
+                {onCatchTrack && (
+                  <button
+                    type="button"
+                    className="calm-stage-track-btn"
+                    data-stage-catch-track
+                    aria-pressed={trackSaved}
+                    aria-label={t(trackSaved ? 'calm.saved' : 'calm.save')}
+                    onClick={onCatchTrack}
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d={BOOKMARK} fill={trackSaved ? 'currentColor' : 'none'} />
+                    </svg>
+                    <span>{t(trackSaved ? 'journal.caughtTrack' : 'journal.catchTrack')}</span>
+                  </button>
+                )}
+                {onOpenTrackService && (
+                  <button
+                    type="button"
+                    className="calm-stage-track-btn calm-stage-track-service"
+                    data-stage-open-service
+                    aria-label={trackServiceLabel || t('journal.openTrackInService')}
+                    onClick={onOpenTrackService}
+                  >
+                    <span>{trackServiceLabel || 'YT Music · SC'}</span>
+                    <Icon d={EXTERNAL} />
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : (
+            track && <p className="calm-stage-track" title={track}>{track}</p>
+          )}
           {story && <a className="calm-stage-source" data-dock-swipe-ignore href={story.sourceUrl} target="_blank" rel="noreferrer">{t('journal.stageStorySource', { source: story.sourceLabel })}</a>}
           <div className="calm-stage-actions" data-dock-swipe-ignore>
             <button className="calm-stage-prev" data-stage-previous type="button" onClick={movePrevious} disabled={!hasPrevious} aria-label={t('journal.feedPrev')}><Icon d={PREVIOUS} /></button>
@@ -154,24 +201,35 @@ export function CalmDiscoveryStage({ station, status, statusLabel, country, deta
           {!hasNext && <button className="calm-stage-discover" data-stage-discover type="button" onClick={onDiscover} disabled={!canDiscover}>{t('journal.stageDiscover')}<Icon d={NEXT} /></button>}
         </div>
       </article>
-      {nextStations.slice(0, 2).map((next, index) => <button
-        key={next.stationuuid}
-        type="button"
-        className={`calm-stage-preview calm-stage-preview-${index + 1}`}
-        data-stage-preview={next.stationuuid}
-        data-genre-family={stationGenreFamily(next) ?? 'pop'}
-        data-dock-swipe-ignore
-        onClick={() => selectPreview(next)}
-        aria-label={t('journal.stageSelectPreview', { name: normalizeStationName(next.name) })}
-      >
-        <span className="calm-stage-preview-art"><StationArtwork station={next} size="md" /></span>
-        <span className="calm-stage-preview-copy">
-          <span className="calm-stage-preview-country">{localizedCountry(next, locale)}</span>
-          <strong>{normalizeStationName(next.name)}</strong>
-          <span className="calm-stage-preview-genre">{stationGenreSlug(next) ? t(`genre.${stationGenreSlug(next)}`) : t(`mapExplorer.families.${stationGenreFamily(next) ?? 'pop'}`)}</span>
-          <span className="calm-stage-preview-play"><Icon d={PLAY} />{t('common.play')}</span>
-        </span>
-      </button>)}
+      {nextStations.slice(0, 2).map((next, index) => {
+        const nextSlug = stationGenreSlug(next);
+        const nextFamily = stationGenreFamily(next) ?? 'pop';
+        const nextGenre = nextSlug ? t(`genre.${nextSlug}`) : t(`mapExplorer.families.${nextFamily}`);
+        const nextNote =
+          next.description?.trim() ||
+          [next.state?.trim(), next.language?.split(',')[0]?.trim()].filter(Boolean).join(' · ');
+        return (
+          <button
+            key={next.stationuuid}
+            type="button"
+            className={`calm-stage-preview calm-stage-preview-${index + 1}`}
+            data-stage-preview={next.stationuuid}
+            data-genre-family={nextFamily}
+            data-dock-swipe-ignore
+            onClick={() => selectPreview(next)}
+            aria-label={t('journal.stageSelectPreview', { name: normalizeStationName(next.name) })}
+          >
+            <span className="calm-stage-preview-art"><StationArtwork station={next} size="md" /></span>
+            <span className="calm-stage-preview-copy">
+              <span className="calm-stage-preview-country">{localizedCountry(next, locale)}</span>
+              <strong>{normalizeStationName(next.name)}</strong>
+              <span className="calm-stage-preview-genre">{nextGenre}</span>
+              {nextNote && <small className="calm-stage-preview-note">{nextNote}</small>}
+              <span className="calm-stage-preview-play"><Icon d={PLAY} />{t('common.play')}</span>
+            </span>
+          </button>
+        );
+      })}
     </div>
   </section>;
 }

@@ -178,22 +178,24 @@ export const Settings = () => {
 
   return (
     <div className="screen screen-settings settings-panel">
-      <div className="section">
-        <div className="section-title">{t('settings.backgroundTitle')}</div>
-        <div className="settings-card">
-          <div>
-            <div className="settings-label">{t('settings.openBrowserLabel')}</div>
-            <div className="settings-desc">{t('settings.openBrowserDesc')}</div>
+      {isInsideTelegramClient() ? (
+        <div className="section">
+          <div className="section-title">{t('settings.backgroundTitle')}</div>
+          <div className="settings-card">
+            <div>
+              <div className="settings-label">{t('settings.openBrowserLabel')}</div>
+              <div className="settings-desc">{t('settings.openBrowserDesc')}</div>
+            </div>
+            <button
+              className="chip active"
+              onClick={openWebAppExternally}
+              type="button"
+            >
+              {t('common.openApp')}
+            </button>
           </div>
-          <button
-            className="chip active"
-            onClick={openWebAppExternally}
-            type="button"
-          >
-            {t('common.openApp')}
-          </button>
         </div>
-      </div>
+      ) : null}
 
       <div className="section">
         <div className="section-title">{t('theme.title')}</div>

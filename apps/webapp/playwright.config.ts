@@ -100,6 +100,7 @@ export default defineConfig({
       stderr: 'pipe',
       env: {
         ...process.env,
+        VITE_CLASSIC_DEFAULT: '1',
         VITE_API_PROXY_PORT: String(API_PORT),
         VITE_GOOGLE_CLIENT_ID: 'test-google-client',
         // A bot name so the recording entry exists under test; the specs stub

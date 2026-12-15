@@ -80,6 +80,7 @@ export type MusicService =
   | 'vk'
   | 'spotify'
   | 'soundcloud'
+  | 'ytmusic'
   | 'youtube';
 
 // A safe search link to an external music service (links to the service's

@@ -7,6 +7,9 @@ import { useCatalog } from '../state/CatalogContext';
 import { useLibrary, usePlayback, useShell } from '../state/RadioContext';
 import { useLocale } from '../state/LocaleContext';
 import type { StationLite } from '../types';
+import { localizedCountry } from '../lib/countryName';
+import { localizeContinentLabel, localizeTagLabel } from '../lib/musicShowcaseFilter';
+import { getLastNonSearchSection } from '../lib/sectionReturnMemory';
 import { formatCountryLabel, normalizeStationName } from '../lib/stationUtils';
 import { useDialog } from '../lib/useDialog';
 import { toExternalStation } from './search/linkUtils';
@@ -210,7 +213,7 @@ type SearchFiltersSheetProps = {
 // pin even z-130 under the fixed dock — a sibling inside the screen tree is
 // not enough), with its own useDialog (nested dialog roots double-handle Tab).
 const SearchFiltersSheet = ({ stationSearch, onClose }: SearchFiltersSheetProps) => {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const rootRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
   useDialog(rootRef, { isOpen: true, onClose });
@@ -336,7 +339,11 @@ const SearchFiltersSheet = ({ stationSearch, onClose }: SearchFiltersSheetProps)
               <option value="All">{t('discover.regionAll')}</option>
               {stationSearch.continentCounts.map((item) => (
                 <option key={item.id} value={item.id}>
-                  {item.id === 'Other' ? t('common.unknown') : item.id}
+                  {item.id === 'Other'
+                    ? t('common.unknown')
+                    : CALM_PREVIEW
+                      ? localizeContinentLabel(item.id, locale)
+                      : item.id}
                 </option>
               ))}
             </select>
@@ -707,7 +714,13 @@ export const Discover = () => {
             <h1>{t('nav.search')}</h1>
           </div>
           <div className="calm-library-actions">
-            <button className="calm-icon calm-glass" type="button" aria-label={t('nav.home')} onClick={() => setActiveSection('home')} data-calm-search-home>
+            <button
+              className="calm-icon calm-glass"
+              type="button"
+              aria-label={t('common.back')}
+              onClick={() => setActiveSection(getLastNonSearchSection())}
+              data-calm-search-home
+            >
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
             </button>
           </div>
@@ -1068,9 +1081,9 @@ export const Discover = () => {
           </div>
         )}
 
-      {showStations && !queryActive ? (
-        <>
-          {compactQuickReturnStations.length ? (
+      {(() => {
+        const quickReturnBlock =
+          showStations && !queryActive && compactQuickReturnStations.length ? (
             <div className="search-section">
               <div className="search-section-head">
                 <span className="search-section-label">
@@ -1096,7 +1109,8 @@ export const Discover = () => {
                       <div className="search-quick-return-copy">
                         <div className="search-quick-return-name">{normalizeStationName(station.name)}</div>
                         <div className="search-quick-return-meta">
-                          {station.country || t('common.unknown')}
+                          {(CALM_PREVIEW ? localizedCountry(station, locale) : station.country) ||
+                            t('common.unknown')}
                         </div>
                       </div>
                       <span
@@ -1110,214 +1124,232 @@ export const Discover = () => {
                 })}
               </div>
             </div>
-          ) : null}
+          ) : null;
 
-          {stationSearch.continentCounts.length ? (
-            <div className="search-section">
-              <div className="search-section-head">
-                <span className="search-section-label">{t('search.scopeRegion')}</span>
-              </div>
-              <div className="search-rail search-rail-continent" ref={continentsRailRef}>
-                <button
-                  className={`search-rail-chip ${
-                    stationSearch.continentFilter === 'All' ? 'active' : ''
-                  }`}
-                  type="button"
-                  onClick={() => stationSearch.setContinentFilter('All')}
-                >
-                  <span className="search-rail-chip-label">{t('discover.regionAll')}</span>
-                </button>
-                {stationSearch.continentCounts.map((item) => (
-                  <button
-                    key={item.id}
-                    className={`search-rail-chip ${
-                      stationSearch.continentFilter === item.id ? 'active' : ''
-                    }`}
-                    type="button"
-                    onClick={() =>
-                      stationSearch.setContinentFilter(
-                        stationSearch.continentFilter === item.id ? 'All' : item.id
-                      )
-                    }
-                  >
-                    <span className="search-rail-chip-label">
-                      {item.id === 'Other' ? t('common.unknown') : item.id}
-                    </span>
-                    <strong className="search-rail-chip-count">{item.count}</strong>
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : null}
-
-          {stationSearch.visibleCountryBuckets.length ? (
-            <div className="search-section">
-              <div className="search-section-head">
-                <span className="search-section-label">
-                  {t('search.countriesTitle')}
-                </span>
-              </div>
-              <div className="search-rail" ref={countriesRailRef}>
-                {stationSearch.visibleCountryBuckets.slice(0, 12).map((bucket) => (
-                  <button
-                    key={bucket.key}
-                    className={`search-rail-chip ${
-                      stationSearch.countryFilter === bucket.country ? 'active' : ''
-                    }`}
-                    type="button"
-                    onClick={() =>
-                      stationSearch.setCountryFilter(
-                        stationSearch.countryFilter === bucket.country ? 'All' : bucket.country
-                      )
-                    }
-                  >
-                    <span className="search-rail-chip-label">
-                      {formatCountryLabel(bucket.country)}
-                    </span>
-                    <strong className="search-rail-chip-count">{bucket.count}</strong>
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : null}
-
-          <div className="search-section">
-            <div className="search-section-head">
-              <span className="search-section-label">{t('search.genresTitle')}</span>
-            </div>
-            <div className="search-rail" ref={genresRailRef}>
-              {FEATURED_GENRES.map((tag) => (
-                <button
-                  key={tag}
-                  className={`search-rail-chip ${
-                    stationSearch.tagFilter === tag ? 'active' : ''
-                  }`}
-                  type="button"
-                  onClick={() =>
-                    stationSearch.setTagFilter(stationSearch.tagFilter === tag ? 'All' : tag)
-                  }
-                >
-                  <span className="search-rail-chip-label">{tag}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Tertiary action: import a custom audio URL. Lives down
-              here so the empty search screen reads as a discovery
-              tool first; advanced users can still find the importer
-              at the bottom of the page. */}
-          <div className="search-import-link-row">
-            <button
-              className="search-import-link"
-              type="button"
-              onClick={() => setMode('links')}
-            >
-              + {t('common.addLink') || 'Добавить URL'} ·{' '}
-              <span className="search-import-link-meta">m3u / mp3 / pls</span>
-            </button>
-          </div>
-        </>
-      ) : null}
-
-      {showStations && (queryActive || hasResults || showSkeleton) ? (
-        <>
-          <div className="glass-card search-results-card-v3">
-            {stationSearch.searchError ? (
-              <div className="error">{stationSearch.searchError}</div>
-            ) : null}
-            {/* «Найдено станций: 124» — the colon form, because t() is a plain
-                {token} replace with NO pluralization; «124 станции» would be
-                wrong for 121/122/125. Rendered only once a real total exists, so
-                there is no «Найдено станций: 0» flash while loading. */}
-            {compactResults && stationSearch.searchTotal > 0 ? (
-              <header className="search-results-header">
-                <p className="search-results-count">
-                  {t('search.resultsFound', { total: stationSearch.searchTotal })}
-                </p>
-                <SearchSortMenu
-                  sortMode={stationSearch.sortMode}
-                  onSelect={stationSearch.setSortMode}
-                  t={t}
-                />
-              </header>
-            ) : null}
-            <div className="search-results-shell">
-              {showSkeleton ? (
-                <div
-                  className="search-results-skeleton"
-                  aria-busy="true"
-                  aria-label={t('search.loadingResults')}
-                >
-                  {Array.from({ length: 6 }).map((_, index) => (
-                    <div key={index} className="search-results-skeleton-row" />
-                  ))}
-                </div>
-              ) : hasResults ? (
-                compactResults ? (
-                  <div className="search-result-grid">
-                    {sortedSearchResults.map((station) => (
-                      <SearchResultRow
-                        key={`search-card-${station.stationuuid}`}
-                        station={station}
-                        stations={sortedSearchResults}
-                        sourceId="search-results"
-                        nowPlayingEnabled
-                      />
+        const browseRailsBlock =
+          showStations && !queryActive ? (
+            <>
+              {stationSearch.continentCounts.length ? (
+                <div className="search-section">
+                  <div className="search-section-head">
+                    <span className="search-section-label">{t('search.scopeRegion')}</span>
+                  </div>
+                  <div className="search-rail search-rail-continent" ref={continentsRailRef}>
+                    <button
+                      className={`search-rail-chip ${
+                        stationSearch.continentFilter === 'All' ? 'active' : ''
+                      }`}
+                      type="button"
+                      onClick={() => stationSearch.setContinentFilter('All')}
+                    >
+                      <span className="search-rail-chip-label">{t('discover.regionAll')}</span>
+                    </button>
+                    {stationSearch.continentCounts.map((item) => (
+                      <button
+                        key={item.id}
+                        className={`search-rail-chip ${
+                          stationSearch.continentFilter === item.id ? 'active' : ''
+                        }`}
+                        type="button"
+                        onClick={() =>
+                          stationSearch.setContinentFilter(
+                            stationSearch.continentFilter === item.id ? 'All' : item.id
+                          )
+                        }
+                      >
+                        <span className="search-rail-chip-label">
+                          {item.id === 'Other'
+                            ? t('common.unknown')
+                            : CALM_PREVIEW
+                              ? localizeContinentLabel(item.id, locale)
+                              : item.id}
+                        </span>
+                        <strong className="search-rail-chip-count">{item.count}</strong>
+                      </button>
                     ))}
                   </div>
-                ) : (
-                  // Desktop keeps the frozen ranking: the sort control is
-                  // compact-only, so desktop order must not move (its visual
-                  // baseline is an exact-match, full-page shot).
-                  <StationTable
-                    stations={rankedSearchResults}
-                    sourceId="discover-stations"
-                    compact={compactResults}
-                    nowPlayingMode="viewport"
-                  />
-                )
-              ) : (
-                <div className="search-empty-state" role="status">
-                  <span className="search-empty-icon" aria-hidden="true">
-                    <svg viewBox="0 0 24 24">
-                      <path d="M10 4a6 6 0 014.47 10.01l4.26 4.26-1.41 1.41-4.26-4.26A6 6 0 1110 4zm0 2a4 4 0 100 8 4 4 0 000-8z" />
-                    </svg>
-                  </span>
-                  <strong>
-                    {trimmedQuery
-                      ? t('search.noResultsFor', { query: trimmedQuery })
-                      : t('stationTable.empty')}
-                  </strong>
-                  <span>
-                    {t('home.quickSearchNoResultsCopy') ||
-                      'Попробуй другое название, страну или жанр.'}
-                  </span>
-                  {trimmedQuery ? (
-                    <button
-                      className="chip"
-                      type="button"
-                      onClick={() => stationSearch.setQuery('')}
-                    >
-                      {t('search.clearSearch')}
-                    </button>
-                  ) : null}
                 </div>
-              )}
-            </div>
-          </div>
-          <div
-            className="scroll-sentinel search-scroll-sentinel"
-            ref={stationSearch.sentinelRef}
-            aria-hidden="true"
-          />
-          {stationSearch.searchLoadingMore ? (
-            <div className="search-loading-more" role="status">
-              {t('common.loading')}
-            </div>
-          ) : null}
-        </>
-      ) : !showStations ? (
+              ) : null}
+
+              {stationSearch.visibleCountryBuckets.length ? (
+                <div className="search-section">
+                  <div className="search-section-head">
+                    <span className="search-section-label">
+                      {t('search.countriesTitle')}
+                    </span>
+                  </div>
+                  <div className="search-rail" ref={countriesRailRef}>
+                    {stationSearch.visibleCountryBuckets.slice(0, 12).map((bucket) => (
+                      <button
+                        key={bucket.key}
+                        className={`search-rail-chip ${
+                          stationSearch.countryFilter === bucket.country ? 'active' : ''
+                        }`}
+                        type="button"
+                        onClick={() =>
+                          stationSearch.setCountryFilter(
+                            stationSearch.countryFilter === bucket.country ? 'All' : bucket.country
+                          )
+                        }
+                      >
+                        <span className="search-rail-chip-label">
+                          {CALM_PREVIEW
+                            ? localizedCountry({ country: bucket.country }, locale) ||
+                              formatCountryLabel(bucket.country)
+                            : formatCountryLabel(bucket.country)}
+                        </span>
+                        <strong className="search-rail-chip-count">{bucket.count}</strong>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+
+              <div className="search-section">
+                <div className="search-section-head">
+                  <span className="search-section-label">{t('search.genresTitle')}</span>
+                </div>
+                <div className="search-rail" ref={genresRailRef}>
+                  {FEATURED_GENRES.map((tag) => (
+                    <button
+                      key={tag}
+                      className={`search-rail-chip ${
+                        stationSearch.tagFilter === tag ? 'active' : ''
+                      }`}
+                      type="button"
+                      onClick={() =>
+                        stationSearch.setTagFilter(stationSearch.tagFilter === tag ? 'All' : tag)
+                      }
+                    >
+                      <span className="search-rail-chip-label">
+                        {CALM_PREVIEW ? localizeTagLabel(tag, locale) : tag}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="search-import-link-row">
+                <button
+                  className="search-import-link"
+                  type="button"
+                  onClick={() => setMode('links')}
+                >
+                  + {t('common.addLink') || 'Добавить URL'} ·{' '}
+                  <span className="search-import-link-meta">m3u / mp3 / pls</span>
+                </button>
+              </div>
+            </>
+          ) : null;
+
+        const resultsBlock =
+          showStations && (queryActive || hasResults || showSkeleton) ? (
+            <>
+              <div className="glass-card search-results-card-v3">
+                {stationSearch.searchError ? (
+                  <div className="error">{stationSearch.searchError}</div>
+                ) : null}
+                {compactResults && stationSearch.searchTotal > 0 ? (
+                  <header className="search-results-header">
+                    <p className="search-results-count">
+                      {t('search.resultsFound', { total: stationSearch.searchTotal })}
+                    </p>
+                    <SearchSortMenu
+                      sortMode={stationSearch.sortMode}
+                      onSelect={stationSearch.setSortMode}
+                      t={t}
+                    />
+                  </header>
+                ) : null}
+                <div className="search-results-shell">
+                  {showSkeleton ? (
+                    <div
+                      className="search-results-skeleton"
+                      aria-busy="true"
+                      aria-label={t('search.loadingResults')}
+                    >
+                      {Array.from({ length: 6 }).map((_, index) => (
+                        <div key={index} className="search-results-skeleton-row" />
+                      ))}
+                    </div>
+                  ) : hasResults ? (
+                    compactResults ? (
+                      <div className="search-result-grid">
+                        {sortedSearchResults.map((station) => (
+                          <SearchResultRow
+                            key={`search-card-${station.stationuuid}`}
+                            station={station}
+                            stations={sortedSearchResults}
+                            sourceId="search-results"
+                            nowPlayingEnabled
+                          />
+                        ))}
+                      </div>
+                    ) : (
+                      <StationTable
+                        stations={rankedSearchResults}
+                        sourceId="discover-stations"
+                        compact={compactResults}
+                        nowPlayingMode="viewport"
+                      />
+                    )
+                  ) : (
+                    <div className="search-empty-state" role="status">
+                      <span className="search-empty-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24">
+                          <path d="M10 4a6 6 0 014.47 10.01l4.26 4.26-1.41 1.41-4.26-4.26A6 6 0 1110 4zm0 2a4 4 0 100 8 4 4 0 000-8z" />
+                        </svg>
+                      </span>
+                      <strong>
+                        {trimmedQuery
+                          ? t('search.noResultsFor', { query: trimmedQuery })
+                          : t('stationTable.empty')}
+                      </strong>
+                      <span>
+                        {t('home.quickSearchNoResultsCopy') ||
+                          'Попробуй другое название, страну или жанр.'}
+                      </span>
+                      {trimmedQuery ? (
+                        <button
+                          className="chip"
+                          type="button"
+                          onClick={() => stationSearch.setQuery('')}
+                        >
+                          {t('search.clearSearch')}
+                        </button>
+                      ) : null}
+                    </div>
+                  )}
+                </div>
+              </div>
+              <div
+                className="scroll-sentinel search-scroll-sentinel"
+                ref={stationSearch.sentinelRef}
+                aria-hidden="true"
+              />
+              {stationSearch.searchLoadingMore ? (
+                <div className="search-loading-more" role="status">
+                  {t('common.loading')}
+                </div>
+              ) : null}
+            </>
+          ) : null;
+
+        return CALM_PREVIEW ? (
+          <>
+            {quickReturnBlock}
+            {resultsBlock}
+            {browseRailsBlock}
+          </>
+        ) : (
+          <>
+            {quickReturnBlock}
+            {browseRailsBlock}
+            {resultsBlock}
+          </>
+        );
+      })()}
+      {!showStations ? (
         <>
           <div className="glass-card search-results-card">
             <div className="search-results-head-minimal">

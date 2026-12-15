@@ -110,7 +110,7 @@ export const enDictionary = {
     liraGuide: 'Your music guide', liraHelp: 'What Лира can do', liraHelpTitle: 'Hi, I am Лира — your music guide.', liraHelpCopy: 'I find a station by genre, country or mood, tell what song is on, suggest something alike and show the source on the globe. I answer from the RadioAtlas catalogue and what the station itself broadcasts.', liraHelpNote: 'When there is no data about a station, I say so — I do not invent.', liraAsk: 'What shall we listen to?', liraOpening: 'Unhurried jazz, something from Tokyo, or “surprise me” — where do we start?', liraOpenFirst: 'We could start with {name}', liraOpenSecond: 'Or turn to {name}', liraOpenGenre: ' — that is {genre}', liraOpenAsk: 'Which way do we go?', liraOpenAskOne: 'Or ask for something of your own.', liraOnAir: 'On air now', liraPicks: 'From today’s catalogue', mapTitle: 'Music on the map', mapAll: 'Globe', mapHint: 'Tap a country and land among its stations.',
     exploreCountry: 'Explore', aroundTitle: 'Around the world', aroundCopy: 'The catalogue’s country of the day. Sources with a character of their own.', aroundMore: 'On the map',
     genresTitle: 'Find your sound', genresAll: 'All genres', teaserTitle: 'Your small discoveries', teaserCopy: 'Finds, favourite stations and your own collections',
-    findsTitle: 'Latest finds', backToSource: 'Back to the source', communityKicker: 'NEXT CHAPTER', communityTitle: 'Radio brings tastes together.',
+    findsTitle: 'Your finds', findsAll: 'All finds', findsServicesHint: 'Hear a track on air — bookmark it and open in YouTube Music, SoundCloud, YouTube, Spotify, or Yandex Music.', searchPlaceholder: 'Search stations, countries, genres…', openTrackInService: 'Open in music service', openTrackInNamed: 'In {service}', catchTrack: 'Save find', caughtTrack: 'Saved', backToSource: 'Back to the source', communityKicker: 'NEXT CHAPTER', communityTitle: 'Radio brings tastes together.',
     communityCopy: 'Community collections will live here. There are no public collections yet.', communityAction: 'Make your own',
     continueTitle: 'Keep exploring', catalogNote: 'Name, country and tags come from the catalogue. Tags describe the station, not the current track.',
     sourceKicker: 'SOURCE', sourcePlay: 'Play', sourcePause: 'Pause', sourceOnMap: 'Show on the map', sourceQueue: 'Add to queue',
@@ -712,8 +712,10 @@ export const enDictionary = {
     "sourceRetry": "Try again",
     "openInOther": "Open in another service",
     "pickerTitle": "Where do you listen?",
-    "pickerHint": "We will remember it on this device. Change it from «⋮».",
+    "pickerHint": "We will remember it on this device. Change it anytime.",
     "pickerOtherTitle": "Open in another service",
+    "defaultServiceBar": "Open finds in:",
+    "defaultServiceHint": "Pick for 1-tap export",
     "deleteTitle": "Delete this find?",
     "delete": "Delete",
     "groups": {
@@ -727,6 +729,7 @@ export const enDictionary = {
       "vk": "VK Music",
       "spotify": "Spotify",
       "soundcloud": "SoundCloud",
+      "ytmusic": "YouTube Music",
       "youtube": "YouTube"
     }
   },

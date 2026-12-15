@@ -12,6 +12,8 @@ describe('localizedCountry', () => {
     expect(countryCodeOf({ country: 'The United Kingdom Of Great Britain And Northern Ireland' })).toBe('GB');
     expect(localizedCountry({ country: 'The United Kingdom Of Great Britain And Northern Ireland' }, 'ru')).toBe('Великобритания');
     expect(localizedCountry({ country: 'The Philippines', countrycode: '' }, 'ru')).toBe('Филиппины');
+    expect(localizedCountry({ country: 'The United States Of America', countrycode: 'US' }, 'ru')).toBe('США');
+    expect(localizedCountry({ country: 'United Arab Emirates', countrycode: 'AE' }, 'ru')).toBe('ОАЭ');
   });
 
   it('keeps the raw name when nothing is recognisable — never a guess', () => {

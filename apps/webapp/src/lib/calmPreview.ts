@@ -9,7 +9,8 @@ const resolveCalm = (): boolean => {
   const params = new URLSearchParams(window.location.search);
   if (params.get('calm') === '1') return true;
   if (params.get('calm') === '0' || params.get('classic') === '1') return false;
-  return import.meta.env.PROD === true;
+  if (import.meta.env.VITE_CLASSIC_DEFAULT === '1') return false;
+  return true;
 };
 
 export const CALM_PREVIEW = resolveCalm();

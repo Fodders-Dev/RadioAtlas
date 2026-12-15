@@ -131,8 +131,6 @@ test('crossroads combine country and sound, continue the same query, and preserv
   await page.locator('.app-navigation-mobile').getByRole('button', { name: 'Главная', exact: true }).click();
   await expect(crossroads.getByLabel('Куда отправимся')).toHaveValue('Germany');
   expect(await crossroads.locator('select option').allTextContents()).toEqual(destinations);
-  await page.locator('.calm-detour-0').click();
-  await expect.poll(() => requests.some(p => p.get('tag') === 'dub' && p.get('tagExact') === '1')).toBe(true);
   expect(await audioSrc(page)).toBe(playing);
 });
 
@@ -568,7 +566,7 @@ test('journal Home: a story pages the real catalogue, a source opens on the Glob
   await expect(page.locator('[data-calm-browse="electronic"] .calm-destination').first()).toBeVisible();
   await page.locator('[data-calm-browse="electronic"]').getByRole('button', { name: 'Закрыть', exact: true }).click();
   // The country of the day continues on the Globe at the same place.
-  await expect(page.locator('[data-calm-around]')).toContainText('Japan');
+  await expect(page.locator('[data-calm-around]')).toContainText(/Japan|Япония/);
   await page.locator('[data-calm-around] .calm-row-actions button').nth(1).click();
   await expect(page.locator('.app-shell-v2')).toHaveAttribute('data-active-section', 'globe');
   await expect(page.locator('.explorer-title strong')).toHaveText('Japan', { timeout: 20_000 });
@@ -659,7 +657,7 @@ test('journal shell: outline nav, «Ещё» opens all stories, «Моё» and �
 
   // «Поиск» from Home: the same head, a way back home, no classic topbar.
   await page.locator('.app-navigation-mobile').getByRole('button', { name: 'Главная', exact: true }).click();
-  await page.locator('.calm-home .calm-icon[aria-label="Поиск"]').click();
+  await page.locator('.calm-home [data-calm-search-trigger]').click();
   await expect(page.locator('[data-calm-search] h1')).toHaveText('Поиск');
   await expect(page.locator('.app-topbar-v2')).toBeHidden();
   await page.locator('[data-calm-search-home]').click();

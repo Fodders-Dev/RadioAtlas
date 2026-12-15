@@ -125,6 +125,12 @@ describe('normalizeStationName', () => {
   it('leaves an already-clean name unchanged', () => {
     expect(normalizeStationName('BBC Radio 6 Music')).toBe('BBC Radio 6 Music');
   });
+
+  it('collapses exact repeated halves separated by a dash or pipe', () => {
+    expect(normalizeStationName('Радио Ваня — Радио Ваня')).toBe('Радио Ваня');
+    expect(normalizeStationName('FIP Radio | FIP Radio')).toBe('FIP Radio');
+    expect(normalizeStationName('Radio Nova - Dublin')).toBe('Radio Nova - Dublin');
+  });
 });
 
 describe('station display fallbacks', () => {

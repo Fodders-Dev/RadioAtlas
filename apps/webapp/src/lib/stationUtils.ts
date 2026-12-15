@@ -127,6 +127,11 @@ export const normalizeStationName = (name?: string | null): string => {
   // Only NOW clean a separator, and only because something was cut here.
   if (cleaned !== padded) cleaned = cleaned.replace(/[\s|\-–—,]+$/, '');
   cleaned = tidyPadding(cleaned);
+  // Collapse exact catalog duplicates like "Радио Ваня — Радио Ваня"
+  const repeatedHalf = cleaned.match(/^(.{3,}?)\s+[—–|-]\s+(.{3,})$/);
+  if (repeatedHalf && repeatedHalf[1].toLowerCase() === repeatedHalf[2].toLowerCase()) {
+    cleaned = repeatedHalf[1];
+  }
   // Never let tidying erase the station. «MP3» as a whole name stays «MP3».
   return cleaned || padded;
 };

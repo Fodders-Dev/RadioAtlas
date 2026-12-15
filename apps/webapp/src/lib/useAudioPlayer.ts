@@ -20,6 +20,7 @@ import {
   isDirectAudioUrl,
   isHls,
   needsApiAssist,
+  noteDirectCandidateFailure,
   toPlaybackFailure
 } from './playbackTransport';
 
@@ -948,6 +949,9 @@ export const useAudioPlayer = ({
     error: string,
     phase: PlaybackFailurePhase
   ) => {
+    if (!url.includes('/stream?url=') && (phase === 'attach' || phase === 'play')) {
+      noteDirectCandidateFailure(url);
+    }
     const nextFailure = toPlaybackFailure(error, { url, phase });
     candidateFailuresRef.current = [...candidateFailuresRef.current, nextFailure].slice(-8);
     lastErrorRef.current = error;
@@ -2136,9 +2140,20 @@ export const useAudioPlayer = ({
     // [or never]). https streams still run the check (proxy-vs-direct pref).
     const isSecureContext = typeof window !== 'undefined' && window.location.protocol === 'https:';
     const httpProxyMandatory =
-      Boolean(apiBase) && isSecureContext && sourceUrls.some((url) => url.startsWith('http://'));
+      Boolean(apiBase) &&
+      isSecureContext &&
+      sourceUrls.length > 0 &&
+      sourceUrls.every((url) => url.startsWith('http://'));
     const shouldCheckApi =
       Boolean(apiBase) && !httpProxyMandatory && needsApiAssist(station, sourceUrls);
+
+    requestedStationRef.current = resolvedStation;
+    setCurrent(null);
+    // Enter pending/buffering immediately so the UI responds in <16ms even if /health is cold.
+    setPending(resolvedStation);
+    setStatus('buffering');
+    setIsPlaying(false);
+
     const apiAvailable = shouldCheckApi
       ? await checkApiAvailability(apiBase, { timeoutMs: 2_200 })
       : false;
@@ -2156,13 +2171,6 @@ export const useAudioPlayer = ({
         }
       });
     }
-
-    requestedStationRef.current = resolvedStation;
-    setCurrent(null);
-    // The bar keeps showing THIS station while it connects.
-    setPending(resolvedStation);
-    setStatus('buffering');
-    setIsPlaying(false);
     const plans = sourceUrls.map((sourceUrl) =>
       buildCandidates({
         url: sourceUrl,

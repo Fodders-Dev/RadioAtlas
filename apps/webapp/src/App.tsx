@@ -39,6 +39,7 @@ const AppNavigationLazy = lazy(() =>
   import('./components/AppNavigation').then((mod) => ({ default: mod.AppNavigation }))
 );
 import { CALM_PREVIEW } from './lib/calmPreview';
+import { getLastNonFeedSection, recordActiveSection } from './lib/sectionReturnMemory';
 import './screens/calm.css';
 
 const MiniPlayerDockLazy = lazy(() =>
@@ -127,6 +128,7 @@ const App = () => {
 
   useEffect(() => {
     activeSectionRef.current = activeSection;
+    recordActiveSection(activeSection);
   }, [activeSection]);
 
   useEffect(() => {
@@ -331,7 +333,9 @@ const App = () => {
   // Лира is a section: opening her from the Feed leaves the Feed the way the
   // nav does, so the mini player (the air's controls) is back on screen.
   useEffect(() => {
-    if (CALM_PREVIEW && (chatOpen || chatRequest) && activeSection === 'feed') setActiveSection('home');
+    if (CALM_PREVIEW && (chatOpen || chatRequest) && activeSection === 'feed') {
+      setActiveSection(getLastNonFeedSection());
+    }
   }, [chatOpen, chatRequest, activeSection, setActiveSection]);
   useEffect(() => {
     if (!CALM_PREVIEW) return;

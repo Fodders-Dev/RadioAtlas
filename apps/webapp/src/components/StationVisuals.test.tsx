@@ -75,9 +75,15 @@ describe('station visual semantics', () => {
 
     const artwork = container.querySelector<HTMLElement>('.station-artwork')!;
     expect(artwork.dataset.artworkSource).toBe('station-artwork');
-    expect(artwork.querySelector('img')?.getAttribute('src')).toBe(
-      'https://images.test/owner-artwork.png'
-    );
+    expect(artwork.dataset.imageLoaded).toBe('false');
+    expect(artwork.textContent).toBe('T');
+    const img = artwork.querySelector('img')!;
+    expect(img.getAttribute('src')).toBe('https://images.test/owner-artwork.png');
+    act(() => {
+      img.dispatchEvent(new Event('load'));
+    });
+    expect(artwork.dataset.imageLoaded).toBe('true');
+    expect(artwork.querySelector('span')).toBeNull();
     expect(sceneMocks.resolveSceneArtworkUrl).not.toHaveBeenCalled();
   });
 

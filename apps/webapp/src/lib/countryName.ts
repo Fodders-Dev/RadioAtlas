@@ -76,9 +76,17 @@ export const countryCodeOf = (station: { country: string; countrycode?: string |
   return codeForName(station.country || '');
 };
 
+const SHORT_RU_COUNTRIES: Record<string, string> = {
+  US: 'США',
+  AE: 'ОАЭ'
+};
+
 export const localizedCountry = (station: { country: string; countrycode?: string | null }, locale: string): string => {
   const code = countryCodeOf(station);
   if (!code) return station.country;
+  if (locale.toLowerCase().startsWith('ru') && SHORT_RU_COUNTRIES[code]) {
+    return SHORT_RU_COUNTRIES[code];
+  }
   try {
     const name = display(locale)?.of(code);
     // Intl returns the code itself when it has no name for it.

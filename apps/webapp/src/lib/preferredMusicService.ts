@@ -18,6 +18,15 @@ import { MUSIC_SERVICES, type MusicServiceId } from './musicServiceLinks';
  */
 
 const KEY = 'radio:finds:service:v1';
+export const PREFERRED_MUSIC_SERVICE_EVENT = 'radio:preferred-music-service';
+
+const notifyPreferredServiceChanged = () => {
+  try {
+    window.dispatchEvent(new Event(PREFERRED_MUSIC_SERVICE_EVENT));
+  } catch {
+    // Non-DOM or restricted test environment.
+  }
+};
 
 const isMusicServiceId = (value: unknown): value is MusicServiceId =>
   typeof value === 'string' && (MUSIC_SERVICES as readonly string[]).includes(value);
@@ -37,6 +46,7 @@ export const readPreferredMusicService = (): MusicServiceId | null => {
 export const writePreferredMusicService = (service: MusicServiceId) => {
   try {
     window.localStorage.setItem(KEY, service);
+    notifyPreferredServiceChanged();
     return true;
   } catch {
     // A private window, a full quota. The find still opens — only the memory of
@@ -49,6 +59,7 @@ export const writePreferredMusicService = (service: MusicServiceId) => {
 export const clearPreferredMusicService = () => {
   try {
     window.localStorage.removeItem(KEY);
+    notifyPreferredServiceChanged();
   } catch {
     // Nothing to do: the caller is resetting a convenience, not data.
   }

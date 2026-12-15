@@ -106,11 +106,11 @@ export const ruDictionary = {
       play: 'Включай', listening: 'В эфире · открыть Ленту', paused: 'На паузе · Включай', openStory: 'Открыть подборку', startHere: 'Начните с этих эфиров', storySources: 'В этой подборке',
     moods: 'Под настроение', moodsMore: 'Ещё', allStories: 'Музыкальные истории', searchKicker: 'Весь каталог',
     feedHint: 'Вверх — следующий эфир', feedVolume: 'Управление эфиром', feedLiveMusic: 'Музыка в прямом эфире', feedFilters: 'Какие эфиры показывать',
-    sceneWords: { pop: 'поп.', rock: 'рок.', electronic: 'электро.', jazz: 'джаз.', classical: 'классика.', chill: 'тихо.', hiphop: 'ритм.', world: 'мир.', talk: 'слово.', unknown: 'эфир.' }, timerCopy: 'Эфир остановится сам, а станция останется в мини-плеере.', timerRunning: 'Осталось {left} — потом эфир остановится сам.', timerCustom: 'Свои минуты', timerStart: 'Запустить',
+    sceneWords: { pop: 'хиты.', rock: 'рок.', electronic: 'электро.', jazz: 'джаз.', classical: 'классика.', chill: 'тихо.', hiphop: 'ритм.', world: 'мир.', talk: 'слово.', unknown: 'эфир.' }, timerCopy: 'Эфир остановится сам, а станция останется в мини-плеере.', timerRunning: 'Осталось {left} — потом эфир остановится сам.', timerCustom: 'Свои минуты', timerStart: 'Запустить',
     liraGuide: 'Ваш музыкальный проводник', liraHelp: 'Что умеет Лира', liraHelpTitle: 'Привет, я Лира — музыкальный проводник.', liraHelpCopy: 'Найду станцию по жанру, стране или настроению, расскажу, что за песня играет, предложу похожее и покажу источник на глобусе. Отвечаю по каталогу RadioAtlas и тому, что станция передаёт сама.', liraHelpNote: 'Если данных о станции нет, я так и скажу — придумывать не стану.', liraAsk: 'Что послушаем?', liraOpening: 'Джаз без спешки, что-то из Токио или «удиви меня» — с чего начнём?', liraOpenFirst: 'Можно начать с {name}', liraOpenSecond: 'Или свернуть к {name}', liraOpenGenre: ' — там {genre}', liraOpenAsk: 'Какой поворот выбираем?', liraOpenAskOne: 'Или спросите о своём.', liraOnAir: 'Сейчас в эфире', liraPicks: 'Из каталога сегодня', mapTitle: 'Музыка на карте', mapAll: 'Глобус', mapHint: 'Коснитесь страны — и окажитесь среди её эфиров.',
     exploreCountry: 'Исследовать', aroundTitle: 'Вокруг света', aroundCopy: 'Страна дня из каталога. Источники со своим характером.', aroundMore: 'На карте',
     genresTitle: 'Найти свой звук', genresAll: 'Все жанры', teaserTitle: 'Ваши маленькие открытия', teaserCopy: 'Находки, любимые эфиры и свои подборки',
-    findsTitle: 'Последние находки', backToSource: 'Вернуться к источнику', communityKicker: 'СЛЕДУЮЩАЯ ГЛАВА', communityTitle: 'Радио объединяет вкусы.',
+    findsTitle: 'Твои находки', findsAll: 'Все находки', findsServicesHint: 'Услышал трек в эфире — сохрани закладкой и открой в YouTube Music, SoundCloud, YouTube, Spotify или Яндекс Музыке.', searchPlaceholder: 'Поиск станций, стран, жанров и волн…', openTrackInService: 'Открыть в муз. сервисе', openTrackInNamed: 'В {service}', catchTrack: 'В Находки', caughtTrack: 'В Находках', backToSource: 'Вернуться к источнику', communityKicker: 'СЛЕДУЮЩАЯ ГЛАВА', communityTitle: 'Радио объединяет вкусы.',
     communityCopy: 'Здесь будут подборки сообщества. Публичных подборок пока нет.', communityAction: 'Собрать свою',
     continueTitle: 'Продолжить исследование', catalogNote: 'Название, страна и теги — из каталога. Теги описывают станцию, а не текущий трек.',
     sourceKicker: 'ИСТОЧНИК', sourcePlay: 'Включить эфир', sourcePause: 'Пауза', sourceOnMap: 'Показать на карте', sourceQueue: 'Добавить в очередь',
@@ -712,8 +712,10 @@ export const ruDictionary = {
     "sourceRetry": "Повторить",
     "openInOther": "Открыть в другом сервисе",
     "pickerTitle": "Где слушать находки?",
-    "pickerHint": "Запомним на этом устройстве. Поменять можно в «⋮».",
+    "pickerHint": "Запомним на этом устройстве. Поменять можно в любой момент.",
     "pickerOtherTitle": "Открыть в другом сервисе",
+    "defaultServiceBar": "Мой сервис для находок:",
+    "defaultServiceHint": "Выбери для открытия в 1 тап",
     "deleteTitle": "Удалить находку?",
     "delete": "Удалить",
     "groups": {
@@ -727,6 +729,7 @@ export const ruDictionary = {
       "vk": "VK Музыка",
       "spotify": "Spotify",
       "soundcloud": "SoundCloud",
+      "ytmusic": "YouTube Music",
       "youtube": "YouTube"
     }
   },
