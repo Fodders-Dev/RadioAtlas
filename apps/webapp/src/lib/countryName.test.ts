@@ -23,4 +23,12 @@ describe('localizedCountry', () => {
     expect(localizedCountry({ country: 'Pirate Bay Broadcasting' }, 'ru')).toBe('Pirate Bay Broadcasting');
     expect(localizedCountry({ country: '' }, 'ru')).toBe('');
   });
+
+  it('localizes both official Radio Browser forms for Iran when no code is present', () => {
+    for (const country of ['Islamic Republic of Iran', 'Iran Islamic Republic of']) {
+      expect(countryCodeOf({ country })).toBe('IR');
+      expect(localizedCountry({ country }, 'ru')).toBe('Иран');
+      expect(localizedCountry({ country }, 'en')).toBe('Iran');
+    }
+  });
 });

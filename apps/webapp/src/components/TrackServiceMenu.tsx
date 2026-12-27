@@ -20,6 +20,7 @@ import { useLocale } from '../state/LocaleContext';
 type PendingPick = {
   track: string;
   rememberDefault: boolean;
+  onOpen?: () => void;
 };
 
 const orderServiceLinks = (links: MusicServiceLink[]): MusicServiceLink[] => {
@@ -137,6 +138,7 @@ export const useTrackServiceOpener = () => {
         service?: MusicServiceId;
         forcePicker?: boolean;
         onBeforeOpen?: () => void;
+        onOpen?: () => void;
       }
     ) => {
       if (!track) return;
@@ -146,7 +148,7 @@ export const useTrackServiceOpener = () => {
       options?.onBeforeOpen?.();
 
       if (options?.service) {
-        openDirect(track, options.service);
+        if (openDirect(track, options.service)) options.onOpen?.();
         return;
       }
 
@@ -156,13 +158,14 @@ export const useTrackServiceOpener = () => {
       }
 
       if (!options?.forcePicker && latestPreferred) {
-        openDirect(track, latestPreferred);
+        if (openDirect(track, latestPreferred)) options?.onOpen?.();
         return;
       }
 
       setPendingPick({
         track,
-        rememberDefault: !latestPreferred
+        rememberDefault: !latestPreferred,
+        onOpen: options?.onOpen
       });
     },
     [openDirect, preferredService]
@@ -177,7 +180,7 @@ export const useTrackServiceOpener = () => {
         writePreferredMusicService(service);
         setPreferredService(service);
       }
-      openDirect(target.track, service);
+      if (openDirect(target.track, service)) target.onOpen?.();
     },
     [openDirect, pendingPick]
   );

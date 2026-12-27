@@ -139,13 +139,15 @@ export const openTelegramLinkOrFallback = (url: string): void => {
 // fallback only. Effects are injectable so the ordering is unit-testable
 // (mirrors the openTelegramLinkOrFallback test seam).
 export type ShareStationPayload = { url: string; title: string; text: string };
-export type ShareStationOutcome = 'telegram' | 'web-share' | 'clipboard' | 'opened' | 'failed';
+export type ShareStationOutcome = 'telegram' | 'web-share' | 'clipboard' | 'opened' | 'cancelled' | 'failed';
 
 type ShareStationDeps = {
   tg?: TelegramWebApp | null;
   share?: ((data: { title?: string; text?: string; url?: string }) => Promise<void>) | null;
   clipboardWrite?: ((text: string) => Promise<void>) | null;
   openExternal?: (url: string) => boolean;
+  /** Stop after a dismissed/failed system sheet instead of copying without consent. */
+  stopOnShareError?: boolean;
 };
 
 export const buildTelegramShareUrl = (url: string, text: string) =>
@@ -175,7 +177,10 @@ export const shareStationLink = async (
     try {
       await share({ title, text, url });
       return 'web-share';
-    } catch {
+    } catch (error) {
+      if (deps.stopOnShareError) {
+        return error instanceof Error && error.name === 'AbortError' ? 'cancelled' : 'failed';
+      }
       // user dismissed or the sheet failed → fall through to clipboard
     }
   }

@@ -244,6 +244,8 @@ export const DAILY_COUNTER_KEYS: ReadonlySet<string> = new Set([
   'client_event:find_persist_failed',
   'client_event:find_sync_failed',
   'client_event:find_sync_recovered',
+  'client_event:find_action',
+  'find_action:day_1_7',
   'client_event:play_attempt',
   'client_event:play_success',
   'client_event:play_superseded',

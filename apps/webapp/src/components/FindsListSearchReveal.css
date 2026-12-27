@@ -12,3 +12,20 @@
   outline: 3px solid var(--accent);
   outline-offset: 2px;
 }
+
+.finds-service-bar .finds-service-toggle {
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  max-width: 100%;
+}
+
+.finds-service-bar .finds-service-toggle > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.finds-service-bar .finds-service-toggle > svg {
+  flex: 0 0 14px;
+}

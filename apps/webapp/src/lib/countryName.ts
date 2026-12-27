@@ -32,6 +32,7 @@ const OFFICIAL_FORMS: Record<string, string> = {
   'russian federation': 'RU',
   'republic of korea': 'KR',
   'iran islamic republic of': 'IR',
+  'islamic republic of iran': 'IR',
   'viet nam': 'VN',
   'republic of moldova': 'MD',
   'bolivia plurinational state of': 'BO',

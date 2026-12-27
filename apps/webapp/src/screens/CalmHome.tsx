@@ -31,6 +31,9 @@ import { useTrackServiceOpener } from '../components/TrackServiceMenu';
 import { buildStories, storyStations, topCountries, type CalmStory } from './calmStories';
 import { diversifyCalmPoolByCountry } from './calmHomeStations';
 import './calm-home-wave.css';
+import './calm-home-poster.css';
+import { reportFindAction } from '../lib/findActions';
+import type { TrackHistoryItem } from '../state/radio/types';
 
 // Home starts with one clear offer and one size-paged live catalogue; deeper
 // thematic and geographic exploration follows. Browsing never changes audio.
@@ -87,6 +90,8 @@ export function CalmHome({ station, stations, discoveryStations, moodRails, onPl
   const { setActiveSection, openLibraryTab, homeState, setGlobeFocusRegionId, setSkinLabOpen, requestChat } = useShell();
   const { preferredService, preferredShortLabel, selectDefaultService, openTrackInService, pickerModal } = useTrackServiceOpener();
   const [discovery] = useState(() => resumeDiscovery(homeState.sessionSeed));
+  const [sourceFind, setSourceFind] = useState<TrackHistoryItem | null>(null);
+  const openSource = (selected: StationLite) => { setSourceFind(null); setSource(selected); };
   useLayoutEffect(() => {
     window.scrollTo({ top: discovery.scrollY || 0, behavior: 'instant' });
     return () => { discovery.scrollY = window.scrollY; };
@@ -287,18 +292,18 @@ export function CalmHome({ station, stations, discoveryStations, moodRails, onPl
           <Icon d={currentOnAir ? 'M8 5h3v14H8zM13 5h3v14h-3z' : 'M7 4l12 8-12 8V4z'} />
         </span>
       </button>
-      <button className="calm-icon calm-live-info" onClick={() => setSource(s)} aria-label={t('journal.sourceOpen', { name })}>
+      <button className="calm-icon calm-live-info" onClick={() => openSource(s)} aria-label={t('journal.sourceOpen', { name })}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 10.5v5M12 7.5h.01" /></svg>
       </button>
     </article>;
   };
 
   return <div className="calm-home calm-journal" data-calm-home>
-    {sheet?.kind === 'trail' && <CalmBrowseSheet title={sheet.title} kicker={t('journal.crossroads.kicker')} query={sheet.query} picks={sheet.picks} cache={discovery.shelves} source="home-trail" onPlay={onPlay} onSource={setSource} onClose={() => setSheet(null)} />}
-    {sheet?.kind === 'story' && <CalmBrowseSheet title={storyTitle(sheet.story)} kicker={storyKicker(sheet.story)} copy={storyCopy(sheet.story)} art={sheet.story.art} word={storyWord(sheet.story)} query={sheet.story.query} picks={storyStations(sheet.story, visit.pool, visit.rails)} queue={storyStations(sheet.story, visit.pool, visit.rails)} cache={discovery.shelves} source={`home-story-${sheet.story.id}`} onPlay={onPlay} onSource={setSource} onClose={() => setSheet(null)} />}
-    {sheet?.kind === 'country' && <CalmBrowseSheet title={localizedCountry({ country: sheet.country }, locale)} kicker={t('journal.mapTitle')} query={{ country: sheet.country }} picks={visit.pool.filter((s) => s.country.trim() === sheet.country)} cache={discovery.shelves} source="home-country" onPlay={onPlay} onSource={setSource} onClose={() => setSheet(null)} />}
-    {sheet?.kind === 'genre' && <CalmBrowseSheet title={t(`calm.directions.${sheet.id}.eyebrow`)} kicker={t('journal.genresTitle')} query={{ tag: sheet.query }} picks={sheet.stations} cache={discovery.shelves} source="home-genre" onPlay={onPlay} onSource={setSource} onClose={() => setSheet(null)} />}
-    {source && <CalmSourceSheet station={source} onClose={() => setSource(null)} onPlay={(s) => {
+    {sheet?.kind === 'trail' && <CalmBrowseSheet title={sheet.title} kicker={t('journal.crossroads.kicker')} query={sheet.query} picks={sheet.picks} cache={discovery.shelves} source="home-trail" onPlay={onPlay} onSource={openSource} onClose={() => setSheet(null)} />}
+    {sheet?.kind === 'story' && <CalmBrowseSheet title={storyTitle(sheet.story)} kicker={storyKicker(sheet.story)} copy={storyCopy(sheet.story)} art={sheet.story.art} word={storyWord(sheet.story)} query={sheet.story.query} picks={storyStations(sheet.story, visit.pool, visit.rails)} queue={storyStations(sheet.story, visit.pool, visit.rails)} cache={discovery.shelves} source={`home-story-${sheet.story.id}`} onPlay={onPlay} onSource={openSource} onClose={() => setSheet(null)} />}
+    {sheet?.kind === 'country' && <CalmBrowseSheet title={localizedCountry({ country: sheet.country }, locale)} kicker={t('journal.mapTitle')} query={{ country: sheet.country }} picks={visit.pool.filter((s) => s.country.trim() === sheet.country)} cache={discovery.shelves} source="home-country" onPlay={onPlay} onSource={openSource} onClose={() => setSheet(null)} />}
+    {sheet?.kind === 'genre' && <CalmBrowseSheet title={t(`calm.directions.${sheet.id}.eyebrow`)} kicker={t('journal.genresTitle')} query={{ tag: sheet.query }} picks={sheet.stations} cache={discovery.shelves} source="home-genre" onPlay={onPlay} onSource={openSource} onClose={() => setSheet(null)} />}
+    {source && <CalmSourceSheet station={source} onClose={() => { setSource(null); setSourceFind(null); }} onPlayIntent={() => { if (sourceFind) reportFindAction(sourceFind, 'station', 'home'); }} onPlay={(s) => {
       const queuedIndex = queue.items.findIndex((item) => item.stationuuid === s.stationuuid);
       if (queuedIndex >= 0) queue.playAtIndex(queuedIndex);
       else onPlay(s, [s], 'home-source');
@@ -307,7 +312,7 @@ export function CalmHome({ station, stations, discoveryStations, moodRails, onPl
     {pickerModal}
 
     <header className="calm-journal-heading">
-      <h1>{t('journal.heading')}</h1>
+      <h1>RadioAtlas</h1>
       <div>
         <button className="calm-search-pill calm-glass" data-calm-search-trigger aria-label={t('journal.search')} onClick={() => onSearch('')}>
           <Icon d="M21 21l-5-5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0" />
@@ -369,7 +374,7 @@ export function CalmHome({ station, stations, discoveryStations, moodRails, onPl
       }}
       onToggleFavorite={() => toggleFavorite(offer)}
       onDiscover={openNewDeck}
-      onSource={() => setSource(offer)}
+      onSource={() => openSource(offer)}
       onCatchTrack={() => {
         void copyTrack();
       }}
@@ -421,22 +426,20 @@ export function CalmHome({ station, stations, discoveryStations, moodRails, onPl
       <div className="calm-home-services" data-calm-home-services role="group" aria-label={t('finds.defaultServiceBar')}>
         <div className="calm-home-services-head">
           <span className="calm-home-services-label">{t('finds.defaultServiceBar')}</span>
-          {preferredService ? (
-            <button
-              type="button"
-              className="calm-home-service-toggle"
-              data-home-service-toggle
-              aria-expanded={homeServiceBarOpen}
-              onClick={() => setHomeServiceBarOpen((open) => !open)}
-            >
-              <span>{SERVICE_SHORT_LABELS[preferredService]}</span>
-              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="m6 9 6 6 6-6" />
-              </svg>
-            </button>
-          ) : null}
+          <button
+            type="button"
+            className="calm-home-service-toggle"
+            data-home-service-toggle
+            aria-expanded={homeServiceBarOpen}
+            onClick={() => setHomeServiceBarOpen((open) => !open)}
+          >
+            <span>{preferredService ? SERVICE_SHORT_LABELS[preferredService] : t('finds.chooseService')}</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </button>
         </div>
-        {(!preferredService || homeServiceBarOpen) ? (
+        {homeServiceBarOpen ? (
           <div className="calm-home-services-chips">
             {MUSIC_SERVICE_UI_ORDER.map((service) => (
               <button
@@ -474,7 +477,7 @@ export function CalmHome({ station, stations, discoveryStations, moodRails, onPl
                         <button
                           type="button"
                           className="calm-saved-find-source-btn"
-                          onClick={() => setSource(findSource)}
+                          onClick={() => { setSourceFind(find); setSource(findSource); }}
                         >
                           {t('journal.backToSource')}
                         </button>
@@ -492,9 +495,9 @@ export function CalmHome({ station, stations, discoveryStations, moodRails, onPl
                         ? t('finds.openInNamed', { service: preferredShortLabel })
                         : t('finds.openInService')
                     }
-                    onClick={() => openTrackInService(find.track)}
+                    onClick={() => openTrackInService(find.track, { onOpen: () => reportFindAction(find, 'service', 'home') })}
                   >
-                    <span>{preferredShortLabel || 'YT Music'}</span>
+                    <span>{preferredShortLabel || t('finds.postcardFind')}</span>
                     <Icon d="M7 17L17 7M9 7h8v8" />
                   </button>
                   {preferredService && (
@@ -503,7 +506,7 @@ export function CalmHome({ station, stations, discoveryStations, moodRails, onPl
                       className="calm-saved-find-other"
                       data-home-find-other={find.id}
                       aria-label={t('finds.openInOther')}
-                      onClick={() => openTrackInService(find.track, { forcePicker: true })}
+                      onClick={() => openTrackInService(find.track, { forcePicker: true, onOpen: () => reportFindAction(find, 'service', 'home') })}
                     >
                       <span aria-hidden="true">⋯</span>
                     </button>
@@ -542,13 +545,13 @@ export function CalmHome({ station, stations, discoveryStations, moodRails, onPl
             <span className="calm-story-caption"><span><small>{storyKicker(visit.lead)}</small><strong>{storyTitle(visit.lead)}</strong></span><span>{t('journal.openStory')} <Icon d={ARROW} /></span></span>
           </button>
           {visit.starters.length > 0 && <div className="calm-starters"><span className="calm-eyebrow">{t('journal.storySources')}</span>
-            <div className="calm-rows">{visit.starters.map((s) => <CalmStationRow key={s.stationuuid} station={s} onPlay={() => onPlay(s, visit.storySources, 'home-starter')} onOpen={() => setSource(s)} />)}</div>
+            <div className="calm-rows">{visit.starters.map((s) => <CalmStationRow key={s.stationuuid} station={s} onPlay={() => onPlay(s, visit.storySources, 'home-starter')} onOpen={() => openSource(s)} />)}</div>
           </div>}
         </section>}
 
         {visit.around && <section className="calm-section calm-country-issue" data-calm-around>
           <div className="calm-heading"><div><h2>{t('journal.aroundTitle')}</h2><small className="calm-around-country">{localizedCountry({ country: visit.around.label }, locale)}</small></div></div>
-          <div className="calm-rows">{visit.around.stations.map((s) => <CalmStationRow key={s.stationuuid} station={s} onPlay={() => onPlay(s, visit.around!.stations, 'home-around')} onOpen={() => setSource(s)} />)}</div>
+          <div className="calm-rows">{visit.around.stations.map((s) => <CalmStationRow key={s.stationuuid} station={s} onPlay={() => onPlay(s, visit.around!.stations, 'home-around')} onOpen={() => openSource(s)} />)}</div>
           <div className="calm-row-actions"><button className="calm-text" onClick={() => setSheet({ kind: 'country', country: visit.around!.label })}>{t('calm.moreStations')} <Icon d={ARROW} /></button><button className="calm-text" onClick={() => openGlobe(visit.around!.label)}>{t('journal.aroundMore')} <Icon d={ARROW} /></button></div>
         </section>}
 

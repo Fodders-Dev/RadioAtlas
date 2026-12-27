@@ -478,6 +478,36 @@ describe('shareStationLink (T_share_1 flow order)', () => {
     expect(copied).toBe(`${payload.title} ${payload.url}`);
   });
 
+  it('can stop after a dismissed share sheet without copying or opening a fallback', async () => {
+    let clipboardCalls = 0;
+    let openCalls = 0;
+    const outcome = await shareStationLink(payload, {
+      tg: null,
+      share: async () => { throw Object.assign(new Error('cancelled'), { name: 'AbortError' }); },
+      clipboardWrite: async () => { clipboardCalls += 1; },
+      openExternal: () => { openCalls += 1; return true; },
+      stopOnShareError: true
+    });
+    expect(outcome).toBe('cancelled');
+    expect(clipboardCalls).toBe(0);
+    expect(openCalls).toBe(0);
+  });
+
+  it('stops safely on a real share failure without invoking fallback channels', async () => {
+    let clipboardCalls = 0;
+    let openCalls = 0;
+    const outcome = await shareStationLink(payload, {
+      tg: null,
+      share: async () => { throw new Error('NotAllowedError'); },
+      clipboardWrite: async () => { clipboardCalls += 1; },
+      openExternal: () => { openCalls += 1; return true; },
+      stopOnShareError: true
+    });
+    expect(outcome).toBe('failed');
+    expect(clipboardCalls).toBe(0);
+    expect(openCalls).toBe(0);
+  });
+
   it('opens the share page in a new tab as the last resort', async () => {
     let opened = '';
     const outcome = await shareStationLink(payload, {

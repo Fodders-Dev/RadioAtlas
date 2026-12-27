@@ -1689,6 +1689,23 @@ A day missing from the array is a day nothing on the list moved — the API open
 a day only when an allow-listed counter arrives, so the gaps are real silence
 rather than lost data.
 
+### Saved finds and later use
+
+Read `client_event:find_captured` for saves and `client_event:find_action` for
+explicit service searches or station play requests from a saved find. The
+second event contains only the usual session ID, `action` (service or station),
+`surface` (postcard, list or home) and `ageBucket`. The server discards detail.
+No song name, find ID, station ID, destination URL or exact capture time is
+needed. Opening a sheet, pausing, or changing a preference alone does not count.
+
+The fixed daily counter `find_action:day_1_7` is a subset of the action total.
+It counts requests made one to seven local calendar days after capture.
+The other buckets are `same_day`, `older` and `unknown` (including future dates).
+Daily storage groups requests by UTC day. Repeated actions count separately.
+These are intent counts, not unique listener retention, confirmed playback
+or matches found by an external service. Do not divide this week's actions by
+this week's saves to infer a cohort rate. There is no historical backfill.
+
 ### Lira constraint, receipt and grounding counters
 
 Three more things the roadmap says to watch, none of which emitted a number

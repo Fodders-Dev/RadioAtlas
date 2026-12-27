@@ -5,6 +5,8 @@ import type { LibraryTab, StationLite } from '../types';
 import type { PersonalLibrarySearchEntry, LibrarySearchSource } from '../lib/librarySearch';
 import { StationArtwork } from '../components/StationArtwork';
 import { LibrarySearchResults } from '../components/LibrarySearchResults';
+import { useLocale } from '../state/LocaleContext';
+import { FindPostcard } from './FindPostcard';
 import { hashArtworkSeed } from '../lib/artwork';
 import './LibraryCollectionHome.css';
 
@@ -94,6 +96,7 @@ export const CollectionSleeve = ({ collection, stations, className = '' }: { col
 };
 
 export const LibraryCollectionHome = (props: Props) => {
+  const { t } = useLocale();
   const {
     favorites, collections, stationFor, finds, queueCount, search, searchResults, searchEmpty, createOpen, createName,
     onSearch, stationSourceLabel, onSelectSearchStation, onSelectSearchFind, onSelectSearchPlaylist, onSearchCatalog, onSearchInputRef,
@@ -105,7 +108,7 @@ export const LibraryCollectionHome = (props: Props) => {
   const recentFind = finds[0];
 
   return (
-    <div className={`library-preview${search.trim() ? ' library-preview-searching' : ''}`} data-library-home>
+    <div className={`library-preview${search.trim() ? ' library-preview-searching' : ''}${recentFind && !createOpen && !search.trim() ? ' library-preview-has-postcard' : ''}${!recentFind && !collections.length && !createOpen && !search.trim() ? ' library-preview-first-find' : ''}${collections.length ? ' library-preview-has-collections' : ''}`} data-library-home>
       <header className="library-preview-header">
         <h1>{labels.title}</h1>
         <div className="library-preview-header-actions">
@@ -153,12 +156,32 @@ export const LibraryCollectionHome = (props: Props) => {
         <button type="button" onClick={onCancelCreate}>{labels.cancel}</button>
       </form> : null}
       {!search.trim() ? <>
-        {!collections.length ? (
-          <section className="library-preview-empty-collections">
-            <div><span className="library-preview-overline">{labels.playlists}</span><h2>{labels.empty}</h2></div>
-            <button className="library-preview-primary" type="button" onClick={onCreate}>＋ {labels.create}</button>
+        {recentFind && !createOpen ? <FindPostcard key={recentFind.id} find={recentFind} station={stationFor(recentFind.stationId)} total={finds.length} onBrowse={() => onBrowse('tracks')} /> : null}
+        {!recentFind && !collections.length && !createOpen ? (
+          <section className="library-first-find-card" aria-labelledby="library-first-find-title" data-find-empty-postcard>
+            <svg className="library-first-find-art" viewBox="0 0 340 190" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+              <rect width="340" height="190" fill="#d8c796" />
+              <circle cx="170" cy="67" r="43" fill="#bc744f" />
+              <circle cx="170" cy="67" r="38" fill="#e0b965" />
+              <circle cx="170" cy="67" r="4" fill="#3c382d" />
+              <path d="M0 116 61 72l47 37 64-70 48 53 48-30 72 62v66H0Z" fill="#a3a483" />
+              <path d="M0 139q62-45 125-4t123-5q52-32 92-4v64H0Z" fill="#647663" />
+              <path d="M0 159q75-31 145 0t195-7v38H0Z" fill="#a75f48" />
+              <path d="M0 120h340M0 132h340M0 145h340M0 159h340" stroke="#3c382d" strokeOpacity=".18" />
+            </svg>
+            <div className="library-first-find-copy">
+              <span className="library-preview-overline">{labels.finds}</span>
+              <h2 id="library-first-find-title">{t('finds.firstFindTitle')}</h2>
+              <p>{t('finds.firstFindHint')}</p>
+              <div className="library-first-find-actions">
+                <button className="library-preview-find" type="button" onClick={() => onBrowse('tracks')}>
+                  <span>{t('journal.findsAll')}</span><strong aria-hidden="true">→</strong>
+                </button>
+              </div>
+            </div>
           </section>
-        ) : <div className="library-preview-a-layout">
+        ) : null}
+        {collections.length ? <div className="library-preview-a-layout">
           {firstFilled ? <section className="library-preview-featured" aria-label={labels.playlists}>
             <button className="library-preview-feature-art" type="button" onClick={() => onOpenCollection(firstFilled.id)} aria-label={`${labels.open}: ${firstFilled.name}`}>
               <CollectionSleeve collection={firstFilled} stations={firstFilledStations ?? []} className="library-preview-artwork" /><span className="library-preview-sleeve-edge" aria-hidden="true" />
@@ -182,22 +205,23 @@ export const LibraryCollectionHome = (props: Props) => {
               </article>;
             })}
           </section>
-        </div>}
+        </div> : null}
         <div className="library-preview-support-row">
           <section className="library-preview-favorites">
             <div className="library-preview-section-head"><h2>{labels.favorites}</h2><button type="button" onClick={() => onBrowse('favorites')}>{labels.all}</button></div>
             {favorites.length ? <div className="library-preview-actions"><button className="library-preview-primary" onClick={onPlayFavorites} type="button">{labels.play}</button><button onClick={onShuffleFavorites} type="button">{labels.shuffle}</button></div> : <button className="library-preview-inline-link" type="button" onClick={() => onBrowse('favorites')}>{labels.favoritesEmpty}</button>}
           </section>
-          <button className="library-preview-find" type="button" onClick={() => onBrowse('tracks')}>
-            <span className="library-preview-overline">{labels.finds}</span>{recentFind ? <><strong>{recentFind.track}</strong><small>{recentFind.stationName}</small></> : <strong>{labels.empty}</strong>}
-          </button>
           <button className="library-preview-recent" type="button" onClick={() => onBrowse('recent')}>
             <span className="library-preview-overline">{labels.recent}</span>
             <strong>{labels.open}</strong>
           </button>
           <button className="library-preview-queue" type="button" onClick={() => onBrowse('queue')}><span className="library-preview-overline">{labels.queue}</span><strong>{queueCount}</strong><span>{labels.open}</span></button>
+          {!recentFind && collections.length ? <button className="library-preview-find" type="button" onClick={() => onBrowse('tracks')}>
+            <span className="library-preview-overline">{labels.finds}</span><strong>{labels.open} →</strong>
+          </button> : null}
+          {!recentFind && !collections.length && !createOpen ? <button className="library-preview-create" type="button" onClick={onCreate}>＋ {labels.create}</button> : null}
         </div>
-        {collections.length ? <button className="library-preview-create" type="button" onClick={onCreate}>＋ {labels.create}</button> : null}
+        {collections.length || recentFind ? <button className="library-preview-create" type="button" onClick={onCreate}>＋ {labels.create}</button> : null}
       </> : null}
     </div>
   );

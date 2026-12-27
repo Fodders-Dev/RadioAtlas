@@ -28,6 +28,7 @@ export type ProductAnalyticsEventName =
   | 'find_persist_failed'
   | 'find_sync_failed'
   | 'find_sync_recovered'
+  | 'find_action'
   | 'search_query'
   | 'queue_source'
   | 'queue_reorder'

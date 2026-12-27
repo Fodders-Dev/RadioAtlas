@@ -13,7 +13,8 @@ import {
   readPreferredMusicService,
   writePreferredMusicService
 } from '../lib/preferredMusicService';
-import { openLinkOrFallback, triggerHaptic } from '../lib/telegram';
+import { makeDeepLink, openLinkOrFallback, shareStationLink, triggerHaptic } from '../lib/telegram';
+import { reportFindAction } from '../lib/findActions';
 import { useDialog } from '../lib/useDialog';
 import { useLocale } from '../state/LocaleContext';
 import { useCatalog } from '../state/CatalogContext';
@@ -117,12 +118,13 @@ export const FindsList = ({ finds, onRemove, selectedFindId = null }: FindsListP
   const [sourceStation, setSourceStation] = useState<StationLite | null>(null);
   const [sourceLookup, setSourceLookup] = useState<'idle' | 'loading' | 'unavailable'>('idle');
   const lookupSequence = useRef(0);
+  const sourceFindRef = useRef<TrackHistoryItem | null>(null);
   const moreTrigger = useRef<HTMLButtonElement | null>(null);
   const findRowRefs = useRef(new Map<string, HTMLDivElement>());
   const findsSearchRef = useRef<HTMLInputElement | null>(null);
   const revealedFindId = useRef<string | null>(null);
   const { getStationById, fetchStationById } = useCatalog();
-  const { queue, player, playStation } = usePlayback();
+  const { queue, playStation } = usePlayback();
 
   useEffect(() => () => { lookupSequence.current += 1; }, []);
   useEffect(() => {
@@ -157,6 +159,7 @@ export const FindsList = ({ finds, onRemove, selectedFindId = null }: FindsListP
       if (sequence !== lookupSequence.current) return;
       setMenuFor(null);
       setSourceLookup('idle');
+      sourceFindRef.current = find;
       setSourceStation(station);
     } catch {
       if (sequence === lookupSequence.current) setSourceLookup('unavailable');
@@ -174,6 +177,7 @@ export const FindsList = ({ finds, onRemove, selectedFindId = null }: FindsListP
 
   const closeSource = () => {
     setSourceStation(null);
+    sourceFindRef.current = null;
     // Native dialog close can restore focus to its removed opener (the menu
     // action). Return to the still-mounted row control after the sheet closes.
     window.setTimeout(() => {
@@ -267,7 +271,35 @@ export const FindsList = ({ finds, onRemove, selectedFindId = null }: FindsListP
       return;
     }
     triggerHaptic();
+    reportFindAction(find, 'service', 'list');
     openLinkOrFallback(link.url);
+  };
+
+  const shareFind = async (find: TrackHistoryItem) => {
+    setMenuFor(null);
+    if (!find.stationId) {
+      setNotice(t('toast.shareFailed'));
+      return;
+    }
+    const botName = import.meta.env.VITE_TG_BOT as string | undefined;
+    const url = botName
+      ? makeDeepLink(botName, find.stationId)
+      : `${window.location.origin}?station=station_${find.stationId}`;
+    const title = `${find.track} · ${find.stationName} — ${t('finds.shareLive')}`;
+    const text = `${find.track} · ${find.stationName}. ${t('finds.shareLive')}`;
+    setNotice(null);
+    let outcome: Awaited<ReturnType<typeof shareStationLink>>;
+    try {
+      outcome = await shareStationLink({ url, title, text }, { stopOnShareError: true });
+    } catch {
+      setNotice(t('toast.shareFailed'));
+      return;
+    }
+    if (outcome === 'cancelled') return;
+    if (outcome === 'telegram' || outcome === 'opened') setNotice(t('toast.shareOpened'));
+    else if (outcome === 'web-share') setNotice(t('toast.shareDialog'));
+    else if (outcome === 'clipboard') setNotice(t('toast.linkCopied'));
+    else setNotice(t('toast.shareFailed'));
   };
 
   const chooseService = (service: MusicServiceId) => {
@@ -393,24 +425,20 @@ export const FindsList = ({ finds, onRemove, selectedFindId = null }: FindsListP
       <div className="finds-service-bar" data-finds-service-bar>
         <div className="finds-service-bar-head">
           <span className="finds-service-bar-label">{t('finds.defaultServiceBar')}</span>
-          {preferred ? (
-            <button
+          <button
               type="button"
               className="finds-service-toggle"
               data-finds-service-toggle
               aria-expanded={serviceBarOpen}
               onClick={() => setServiceBarOpen((open) => !open)}
             >
-              <span>{SERVICE_SHORT_LABELS[preferred]}</span>
+              <span>{preferred ? SERVICE_SHORT_LABELS[preferred] : t('finds.chooseService')}</span>
               <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                 <path d="m6 9 6 6 6-6" />
               </svg>
             </button>
-          ) : (
-            <span className="finds-service-bar-hint">{t('finds.defaultServiceHint')}</span>
-          )}
         </div>
-        {(!preferred || serviceBarOpen) ? (
+        {serviceBarOpen ? (
           <div className="finds-service-bar-chips" role="group" aria-label={t('finds.defaultServiceBar')}>
             {MUSIC_SERVICE_UI_ORDER.map((service) => {
               const active = preferred === service;
@@ -566,6 +594,16 @@ export const FindsList = ({ finds, onRemove, selectedFindId = null }: FindsListP
                   в ДРУГОМ» would be naming something that does not exist. */}
               {preferred ? t('finds.openInOther') : t('finds.openInService')}
             </button>
+            {menuFor.stationId ? (
+              <button
+                className="finds-overlay-item"
+                type="button"
+                data-find-share
+                onClick={() => void shareFind(menuFor)}
+              >
+                {t('finds.shareFind')}
+              </button>
+            ) : null}
             <button
               className="finds-overlay-item"
               type="button"
@@ -594,7 +632,15 @@ export const FindsList = ({ finds, onRemove, selectedFindId = null }: FindsListP
 
       {sourceStation ? (
         <Suspense fallback={null}>
-          <CalmSourceSheet station={sourceStation} onClose={closeSource} onPlay={playSource} />
+          <CalmSourceSheet
+            station={sourceStation}
+            onClose={closeSource}
+            onPlay={playSource}
+            onPlayIntent={() => {
+              const find = sourceFindRef.current;
+              if (find) reportFindAction(find, 'station', 'list');
+            }}
+          />
         </Suspense>
       ) : null}
 

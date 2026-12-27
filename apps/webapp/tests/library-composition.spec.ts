@@ -148,7 +148,7 @@ test.describe('personal Library home', () => {
     await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('radio:library:v2') || '{}').collections.map((item: { name: string }) => item.name))).toContain('A quiet route');
   });
 
-  test('empty collections stay honest and creation can be canceled', async ({ page }) => {
+  test('empty library introduces the first find and creation can be canceled', async ({ page }) => {
     await mockStations(page);
     await installMediaMocks(page);
     await seedRadioState(page, {
@@ -164,12 +164,20 @@ test.describe('personal Library home', () => {
       trackHistory: []
     });
 
-      await page.goto('/?calm=1');
-      await expect(page.locator('[data-library-home]')).toBeVisible();
-        await page.setViewportSize({ width: 390, height: 844 });
-        await page.screenshot({ path: 'output/library-empty-phone.png', fullPage: true });
-      await expect(page.locator('.library-preview')).toContainText('Здесь пока пусто');
-      await expect(page.locator('.library-preview')).not.toContainText('Night set');
+    await page.goto('/?calm=1');
+    await expect(page.locator('[data-library-home]')).toBeVisible();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.screenshot({ path: 'output/library-empty-phone.png', fullPage: true });
+    const firstFind = page.locator('[data-find-empty-postcard]');
+    await expect(firstFind.getByRole('heading', { name: 'Первая находка' })).toBeVisible();
+    await expect(firstFind).toContainText('Когда в эфире появится название песни');
+    await expect(firstFind).toContainText('Здесь останутся трек и станция.');
+    await expect(firstFind.locator('.library-preview-find')).toHaveCount(1);
+    await expect(page.locator('.library-preview-create')).toHaveCount(1);
+    await expect(page.locator('[data-find-postcard]')).toHaveCount(0);
+    await expect(page.locator('[data-finds-list] [data-find-row]')).toHaveCount(0);
+    await expect(page.locator('.library-preview')).not.toContainText('Night set');
+    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('radio:library:v2') || '{}').trackHistory)).toEqual([]);
       await page.getByRole('button', { name: 'Новый плейлист' }).first().click();
       await expect(page.getByRole('textbox', { name: 'Название плейлиста' })).toBeVisible();
       await page.getByRole('button', { name: 'Отмена' }).click();

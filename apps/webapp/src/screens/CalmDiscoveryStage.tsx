@@ -51,6 +51,7 @@ export function CalmDiscoveryStage({ station, status, statusLabel, country, deta
   const { t, locale } = useLocale();
   const [resolvedStory, setResolvedStory] = useState<{ stationId: string; story: StationStory } | null>(null);
   const [arrival, setArrival] = useState<{ stationId: string; direction: 'next' | 'previous' } | null>(null);
+  const [delayedNext, setDelayedNext] = useState<{ stationId: string; nextId: string } | null>(null);
   const arrivalDirection = useRef<'next' | 'previous'>('next');
   const previousStationId = useRef(station.stationuuid);
   const cardRef = useRef<HTMLElement>(null);
@@ -99,6 +100,21 @@ export function CalmDiscoveryStage({ station, status, statusLabel, country, deta
         ? t('common.pause')
         : t('common.play');
   const nextLabel = t('journal.stageNext');
+  const firstNextId = hasNext ? nextStations[0]?.stationuuid ?? '' : '';
+  useEffect(() => {
+    if (!firstNextId) { setDelayedNext(null); return; }
+    if (status === 'error') {
+      setDelayedNext({ stationId: station.stationuuid, nextId: firstNextId });
+      return;
+    }
+    setDelayedNext(null);
+    if (status !== 'buffering') return;
+    const timer = window.setTimeout(() => setDelayedNext({ stationId: station.stationuuid, nextId: firstNextId }), 4000);
+    return () => window.clearTimeout(timer);
+  }, [firstNextId, station.stationuuid, status]);
+  const canOfferSlowNext = !track && Boolean(firstNextId) && (
+    status === 'error' || (status === 'buffering' && delayedNext?.stationId === station.stationuuid && delayedNext.nextId === firstNextId)
+  );
   const statusText = status === 'idle' || status === 'paused' ? t('journal.stageReady') : statusLabel;
   const family = stationGenreFamily(station) ?? 'pop';
   const genreSlug = stationGenreSlug(station);
@@ -121,12 +137,17 @@ export function CalmDiscoveryStage({ station, status, statusLabel, country, deta
 
   return <section className="calm-discovery-stage" data-calm-offer={station.stationuuid} data-calm-air={status === 'playing' ? 'on' : status} data-calm-discovery-stage data-stage-status={status} data-genre-family={family} data-stage-turn={arrival?.stationId === station.stationuuid ? `${arrival.stationId}:${arrival.direction}` : undefined} aria-label={t('journal.stageLabel')}>
     <div ref={stackRef} className="calm-stage-deck" data-stage-cover-stack data-stage-preview-count={Math.min(nextStations.length, 2)} role="group" aria-label={t('journal.sourceOpen', { name })} onPointerDown={interruptArrival}>
-      <article ref={cardRef} className="calm-stage-card" data-calm-card-current data-has-track={track ? 'true' : undefined}>
+      <article ref={cardRef} className="calm-stage-card" data-calm-card-current data-has-track={track ? 'true' : undefined} data-has-slow-next={canOfferSlowNext ? 'true' : undefined}>
         <div className="calm-stage-art" aria-hidden="true">
+          <svg className="calm-stage-poster-engraving" viewBox="0 0 400 500" preserveAspectRatio="none">
+            <path d="M-30 144c75-56 139-56 192 0s111 56 198 0M-40 171c87-65 160-65 220 0s127 65 225 0M-34 198c73-55 142-55 207 0s135 55 211 0" />
+            <path d="M48 340c27-93 102-144 182-122 75 21 95 111 46 164-43 47-121 36-144-10-19-38 8-81 49-82 30-1 48 28 36 52" />
+            <circle cx="324" cy="73" r="26" /><path d="M324 32v82M283 73h82" />
+          </svg>
           <span className="calm-stage-art-disc" />
           <span className="calm-stage-art-orbit" />
           <span className="calm-stage-art-mark"><StationArtwork station={artworkStation} size="md" className="calm-stage-logo" priority /></span>
-          <span className="calm-stage-art-label">{genreSlug ? t(`genre.${genreSlug}`) : ''}</span>
+          <span className="calm-stage-art-label">RADIO ATLAS</span>
         </div>
         <button
           className="calm-stage-favorite"
@@ -152,6 +173,17 @@ export function CalmDiscoveryStage({ station, status, statusLabel, country, deta
           </div>
           {(description || fallbackDetail) && <p className="calm-stage-description">{description || fallbackDetail}</p>}
           {artists.length > 0 && <p className="calm-stage-artists"><span>{t('journal.stageStoryArtists')}</span> {artists.join(' · ')}</p>}
+          <div className="calm-stage-track-slot">
+          {canOfferSlowNext && <button
+            type="button"
+            className="calm-stage-slow-next"
+            data-stage-slow-next
+            data-dock-swipe-ignore
+            aria-label={`${nextLabel}: ${normalizeStationName(nextStations[0].name)}`}
+            onClick={moveNext}
+          >
+            <span>{nextLabel} · {normalizeStationName(nextStations[0].name)}</span><Icon d={NEXT} />
+          </button>}
           {track && (onCatchTrack || onOpenTrackService) ? (
             <div className="calm-stage-track-bar" data-stage-track-bar data-dock-swipe-ignore>
               <p className="calm-stage-track" title={track}>{track}</p>
@@ -179,7 +211,7 @@ export function CalmDiscoveryStage({ station, status, statusLabel, country, deta
                     aria-label={trackServiceLabel || t('journal.openTrackInService')}
                     onClick={onOpenTrackService}
                   >
-                    <span>{trackServiceLabel || 'YT Music · SC'}</span>
+                    <span>{trackServiceLabel || t('finds.postcardFind')}</span>
                     <Icon d={EXTERNAL} />
                   </button>
                 )}
@@ -188,6 +220,7 @@ export function CalmDiscoveryStage({ station, status, statusLabel, country, deta
           ) : (
             track && <p className="calm-stage-track" title={track}>{track}</p>
           )}
+          </div>
           {story && <a className="calm-stage-source" data-dock-swipe-ignore href={story.sourceUrl} target="_blank" rel="noreferrer">{t('journal.stageStorySource', { source: story.sourceLabel })}</a>}
           <div className="calm-stage-actions" data-dock-swipe-ignore>
             <button className="calm-stage-prev" data-stage-previous type="button" onClick={movePrevious} disabled={!hasPrevious} aria-label={t('journal.feedPrev')}><Icon d={PREVIOUS} /></button>
@@ -213,6 +246,7 @@ export function CalmDiscoveryStage({ station, status, statusLabel, country, deta
             key={next.stationuuid}
             type="button"
             className={`calm-stage-preview calm-stage-preview-${index + 1}`}
+            data-poster-index={index + 1}
             data-stage-preview={next.stationuuid}
             data-genre-family={nextFamily}
             data-dock-swipe-ignore

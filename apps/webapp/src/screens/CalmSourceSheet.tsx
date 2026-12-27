@@ -13,7 +13,22 @@ import { resolveStationStory, type StationStory } from '../lib/stationStory';
 // A source, not a player: what the catalogue knows about a station and the
 // things a listener does with one — play it, keep it, add it to a playlist, put
 // it on the map, ask Лира about it. Opening this never changes the air.
-export function CalmSourceSheet({ station, onClose, onPlay }: { station: StationLite; onClose: () => void; onPlay: (station: StationLite) => void }) {
+export const shouldReportSourcePlayIntent = ({
+  isPlaying,
+  isSourceBuffering
+}: {
+  isPlaying: boolean;
+  isSourceBuffering: boolean;
+}) => !isPlaying && !isSourceBuffering;
+
+type CalmSourceSheetProps = {
+  station: StationLite;
+  onClose: () => void;
+  onPlay: (station: StationLite) => void;
+  onPlayIntent?: () => void;
+};
+
+export function CalmSourceSheet({ station, onClose, onPlay, onPlayIntent }: CalmSourceSheetProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [resolvedStory, setResolvedStory] = useState<{ stationId: string; story: StationStory } | null>(null);
   const [playlistOpen, setPlaylistOpen] = useState(false);
@@ -44,6 +59,8 @@ export function CalmSourceSheet({ station, onClose, onPlay }: { station: Station
   const current = (player.current ?? player.pending)?.stationuuid === station.stationuuid;
   const playing = current && player.isPlaying;
   const queueEditBlocked = Boolean(player.pending && player.status === 'buffering');
+  const sourceIsBuffering =
+    player.pending?.stationuuid === station.stationuuid && player.status === 'buffering';
   const genre = stationGenreSlug(station);
   const countryText = localizedCountry(station, locale) || formatCountryLabel(station.country);
   const stateText = formatCountryLabel(station.state);
@@ -64,6 +81,16 @@ export function CalmSourceSheet({ station, onClose, onPlay }: { station: Station
   const artworkStation = story?.artworkUrl && !station.stationArtwork?.trim()
     ? { ...station, stationArtwork: story.artworkUrl }
     : station;
+  const handlePlay = () => {
+    if (shouldReportSourcePlayIntent({ isPlaying: playing, isSourceBuffering: sourceIsBuffering })) {
+      onPlayIntent?.();
+    }
+    if (current && player.status !== 'error') {
+      void player.toggle();
+      return;
+    }
+    onPlay(station);
+  };
 
   return <dialog ref={dialog} className="calm-sheet calm-source-sheet" aria-labelledby="calm-source-title" onClose={onClose} data-calm-source={station.stationuuid}>
     <div className="calm-sheet-handle" aria-hidden="true" />
@@ -77,7 +104,7 @@ export function CalmSourceSheet({ station, onClose, onPlay }: { station: Station
     {about && <p className="calm-source-story-description">{about}</p>}
     {story?.artists.length ? <p className="calm-source-story-artists"><strong>{t('journal.stageStoryArtists')}</strong> {story.artists.slice(0, 3).join(' · ')}</p> : null}
     {story?.sourceUrl && <a className="calm-source-story-link" href={story.sourceUrl} target="_blank" rel="noreferrer">{t('journal.stageStorySource', { source: story.sourceLabel })}</a>}
-    <button className="calm-primary calm-primary-wide" data-source-play onClick={() => { if (current && player.status !== 'error') { void player.toggle(); return; } onPlay(station); }}>
+    <button className="calm-primary calm-primary-wide" data-source-play onClick={handlePlay}>
       <span aria-hidden="true">{playing ? '❚❚' : '▶'}</span> {playing ? t('journal.sourcePause') : t('journal.sourcePlay')}
     </button>
     {queueEditBlocked ? <p id="calm-source-queue-edit-pending" className="calm-footnote" role="status">{t('queue.editPending')}</p> : null}

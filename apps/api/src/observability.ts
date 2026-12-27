@@ -99,6 +99,7 @@ const ALLOWED_CLIENT_EVENTS = new Set([
   'find_persist_failed',
   'find_sync_failed',
   'find_sync_recovered',
+  'find_action',
   'search_query',
   'queue_source',
   'queue_reorder',
@@ -143,6 +144,24 @@ const ALLOWED_CLIENT_EVENTS = new Set([
   'session_sync_start',
   'session_sync_success'
 ]);
+
+const sanitizeFindActionMeta = (meta: Record<string, unknown> | null) => {
+  if (!meta) return null;
+  const keys = Object.keys(meta).sort();
+  if (keys.join(',') !== 'action,ageBucket,sessionId,surface') return null;
+  if (typeof meta.action !== 'string' || !['station', 'service'].includes(meta.action)) return null;
+  if (typeof meta.surface !== 'string' || !['postcard', 'list', 'home'].includes(meta.surface)) return null;
+  if (typeof meta.ageBucket !== 'string' || !['same_day', 'day_1_7', 'older', 'unknown'].includes(meta.ageBucket)) return null;
+  if (typeof meta.sessionId !== 'string' || meta.sessionId.length < 1 || meta.sessionId.length > 80) return null;
+  return {
+    action: meta.action as 'station' | 'service',
+    surface: meta.surface as 'postcard' | 'list' | 'home',
+    ageBucket: meta.ageBucket as 'same_day' | 'day_1_7' | 'older' | 'unknown',
+    sessionId: meta.sessionId
+  };
+};
+
+export const validateFindActionMeta = sanitizeFindActionMeta;
 
 export const allowedClientEvents = (): string[] => Array.from(ALLOWED_CLIENT_EVENTS);
 
@@ -285,12 +304,20 @@ export const installObservability = (
       res.status(400).json({ error: 'unknown event name' });
       return;
     }
+    const eventMeta = name === 'find_action' ? sanitizeFindActionMeta(meta) : meta;
+    if (name === 'find_action' && !eventMeta) {
+      res.status(400).json({ error: 'invalid find action metadata' });
+      return;
+    }
     bumpCounter(`client_event:${name}`);
+    if (name === 'find_action' && eventMeta?.ageBucket === 'day_1_7') {
+      bumpCounter('find_action:day_1_7');
+    }
     appendClientEvent({
       name,
       source: 'client',
-      detail,
-      meta,
+      detail: name === 'find_action' ? null : detail,
+      meta: eventMeta,
       ts: Date.now()
     });
     res.json({ ok: true });

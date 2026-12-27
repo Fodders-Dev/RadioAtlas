@@ -286,3 +286,50 @@
 @media (prefers-reduced-motion: reduce) {
   .calm-stage-preview, .calm-stage-preview:hover, .calm-stage-preview:focus-visible { transition: none; transform: none; }
 }
+/* RadioAtlas poster print: record grooves and etched lines change by family. */
+.calm-stage-art { background-color:#b96e4b; background-image:repeating-linear-gradient(150deg,#fff2 0 1px,transparent 1px 8px),linear-gradient(145deg,#d18d62,#a4503c 65%,#564539); }
+.calm-stage-poster-engraving { position:absolute; inset:0; width:100%; height:100%; fill:none; stroke:#fff0d3; stroke-width:1.4; opacity:.62; }
+.calm-stage-art-disc { width:174px; border-color:#f5e4c7; background:repeating-radial-gradient(circle,#302b25 0 2px,#e9d3a8 3px 4px,#302b25 5px 8px); }
+.calm-stage-art-disc::after { background:#bd7451; }
+.calm-stage-art-mark { border-radius:50%; }
+.calm-stage-art-mark .calm-stage-logo { border-radius:50%; }
+.calm-stage-art-label { display:block; right:14px; top:14px; bottom:auto; max-width:45%; padding:6px 8px; border:1px solid #fff8; border-radius:3px; color:#fff4dc; background:#302b25bd; font-size:9px; letter-spacing:.12em; text-align:center; }
+.calm-discovery-stage[data-genre-family='jazz'] .calm-stage-art { background-color:#b98553; background-image:repeating-linear-gradient(150deg,#fff2 0 1px,transparent 1px 8px),linear-gradient(145deg,#cfaa72,#745546); }
+.calm-discovery-stage[data-genre-family='classical'] .calm-stage-art { background-color:#818e75; background-image:repeating-linear-gradient(90deg,#fff2 0 1px,transparent 1px 11px),linear-gradient(155deg,#bdc09a,#6e7967 68%,#514a3c); }
+.calm-discovery-stage[data-genre-family='electronic'] .calm-stage-art { background-color:#668479; background-image:repeating-linear-gradient(0deg,#fff2 0 1px,transparent 1px 13px),repeating-linear-gradient(90deg,#fff1 0 1px,transparent 1px 13px),linear-gradient(135deg,#89aa96,#4d6d68); }
+.calm-discovery-stage[data-genre-family='rock'] .calm-stage-art { background-color:#ae533c; background-image:repeating-linear-gradient(150deg,#fff2 0 1px,transparent 1px 8px),linear-gradient(145deg,#da8b61,#963e32 68%,#433a32); }
+.calm-discovery-stage[data-genre-family='chill'] .calm-stage-art { background-color:#789487; background-image:repeating-linear-gradient(150deg,#fff2 0 1px,transparent 1px 8px),linear-gradient(145deg,#b7c0a0,#6d8a81 68%,#42585a); }
+.calm-discovery-stage[data-genre-family='world'] .calm-stage-art { background-color:#bb995d; background-image:repeating-linear-gradient(38deg,#fff2 0 1px,transparent 1px 12px),linear-gradient(145deg,#e0bf77,#a17b50 68%,#65735f); }
+.calm-discovery-stage[data-genre-family='hiphop'] .calm-stage-art { background-color:#936047; background-image:repeating-linear-gradient(0deg,#fff2 0 1px,transparent 1px 12px),linear-gradient(145deg,#ca9b61,#80513f 68%,#46514a); }
+.calm-discovery-stage[data-genre-family='talk'] .calm-stage-art { background-color:#7a866e; background-image:repeating-linear-gradient(90deg,#fff2 0 1px,transparent 1px 17px),linear-gradient(145deg,#b9b995,#7c896e 68%,#4c5b4c); }
+.calm-discovery-stage .calm-stage-favorite { left:13px; right:auto; }
+.calm-stage-card:not([data-has-track='true']) .calm-stage-track-slot { min-height:0; }
+.calm-stage-card[data-has-track='true'] .calm-stage-track-slot { min-height:88px; }
+.calm-stage-preview[data-poster-index='1'] .calm-stage-preview-art { background-image:radial-gradient(ellipse at 28% 25%,#f0d7a0 0 18%,transparent 18.5%),repeating-linear-gradient(32deg,#fff2 0 1px,transparent 1px 11px),linear-gradient(145deg,#c8915b,#695343) !important; }
+.calm-stage-preview[data-poster-index='2'] .calm-stage-preview-art { background-image:repeating-linear-gradient(90deg,#fff2 0 1px,transparent 1px 13px),linear-gradient(145deg,#8e9b7e,#485e56) !important; }
+@media (min-width:600px) {
+  .calm-stage-card { width:min(340px,calc(100% - 250px)); max-width:340px; grid-template-columns:minmax(0,1fr); grid-template-rows:280px minmax(0,1fr); }
+  .calm-stage-card[data-has-track='true'] { grid-template-rows:192px minmax(0,1fr); }
+  .calm-stage-card[data-has-slow-next='true'] { grid-template-rows:235px minmax(0,1fr); }
+  .calm-stage-card-body { padding:12px 16px 16px; }
+  .calm-stage-card-heading { margin-top:auto; }
+}
+@media (max-width:599px) {
+  .calm-stage-card { grid-template-rows:248px minmax(0,1fr); }
+  .calm-stage-card[data-has-track='true'] { grid-template-rows:160px minmax(0,1fr); }
+  .calm-stage-card[data-has-slow-next='true'] { grid-template-rows:203px minmax(0,1fr); }
+  .calm-stage-art-disc { width:174px; }
+}
+@media (max-width:350px) {
+  .calm-stage-card { grid-template-rows:248px minmax(0,1fr); }
+  .calm-stage-card[data-has-track='true'] { grid-template-rows:110px minmax(0,1fr); }
+  .calm-stage-art-disc { width:158px; }
+  .calm-stage-card-body { padding-bottom:16px; }
+  .calm-stage-card[data-has-track='true'] .calm-stage-art-mark { left:68px; }
+  .calm-discovery-stage[data-stage-status='buffering'] .calm-stage-play > span:first-child { display:none; }
+  .calm-discovery-stage[data-stage-status='buffering'] .calm-stage-play { padding-inline:5px !important; font-size:10.5px; }
+}
+.calm-stage-slow-next { display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%; min-width:0; min-height:44px; padding:7px 10px !important; border:1px solid #9a654c !important; border-radius:12px; color:#723e2d !important; background:#fff7e8 !important; font-size:12px; font-weight:740; line-height:1.2; text-align:left; }
+.calm-stage-slow-next > span { display:-webkit-box; min-width:0; overflow:hidden; overflow-wrap:anywhere; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
+.calm-stage-slow-next svg { flex:0 0 17px; width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+.calm-stage-slow-next:focus-visible { outline:3px solid #a94730; outline-offset:3px; }
