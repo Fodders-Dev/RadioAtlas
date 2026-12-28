@@ -4,16 +4,23 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { feature as topoFeature } from 'topojson-client';
 import worldData from '../../assets/countries-110m.json';
 import { genreColorExpression, groupMapPlaces, type ExplorerPoint, type LatLon, type MapBounds } from '../../lib/globeExplorer';
+import {
+  angularDistanceDeg,
+  buildNightBandsGeoJSON,
+  buildNightCityLightsGeoJSON,
+  greatCircleArc
+} from '../../lib/solarTerminator';
 
 // Geographic places remain visible at every scale. Co-located streams open
 // together in the place list; map selection never starts playback.
 
 export type ExplorerArea = { ids: string[]; bounds: MapBounds; center: LatLon; zoom: number };
 
-export type ExplorerFlight = { center: LatLon; zoom: number; key: number };
+export type ExplorerFlight = { center: LatLon; zoom: number; key: number; arc?: boolean };
 
 type ExplorerMapProps = {
   points: ExplorerPoint[];
+  personalPoints?: ExplorerPoint[];
   personal?: boolean;
   selectedId: string | null;
   placeId: string | null;
@@ -103,88 +110,226 @@ const setPersonalPointStyle = (map: maplibregl.Map, personal: boolean) => {
   map.setPaintProperty('dots', 'circle-stroke-width', personal ? 1.5 : 0.35);
 };
 
-const buildStyle = (points: ExplorerPoint[], personal = false): maplibregl.StyleSpecification => ({
-  version: 8,
-  projection: { type: 'globe' },
-  glyphs: 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf',
-  sources: {
-    satellite: {
-      type: 'raster',
-      tiles: [SATELLITE_TILE_URL],
-      tileSize: 256,
-      maxzoom: 19,
-      attribution: '<a href="https://www.esri.com" target="_blank" rel="noreferrer">Esri</a> World Imagery · <a href="https://www.geonames.org" target="_blank" rel="noreferrer">GeoNames</a>'
-    },
-    countries: { type: 'geojson', data: borders() },
-    stations: { type: 'geojson', data: toPlaces(points) },
-    selected: { type: 'geojson', data: EMPTY },
-    active: { type: 'geojson', data: EMPTY },
-    place: { type: 'geojson', data: EMPTY }
-  },
-  layers: [
-    // Transparent sky: the app's own themed background shows around the planet.
-    { id: 'sky', type: 'background', paint: { 'background-color': '#eadbc3', 'background-opacity': 0 } },
-    {
-      id: 'earth',
-      type: 'raster',
-      source: 'satellite',
-      paint: { 'raster-saturation': -0.12, 'raster-contrast': 0.12, 'raster-brightness-max': 0.78, 'raster-fade-duration': 200 }
-    },
-    { id: 'borders', type: 'line', source: 'countries', paint: { 'line-color': '#ffe6bb', 'line-opacity': 0.36, 'line-width': 0.6 } },
-    {
-      id: 'active-halo',
-      type: 'circle',
-      source: 'active',
-      paint: { 'circle-radius': 14, 'circle-color': '#ffd08a55', 'circle-stroke-color': '#ffe3b3', 'circle-stroke-width': 1.5, 'circle-blur': 0.2 }
-    },
-    {
-      id: 'dots-glow', type: 'circle', source: 'stations',
-      paint: {
-        'circle-radius': personal ? PERSONAL_GLOW_RADIUS : NORMAL_GLOW_RADIUS,
-        'circle-color': personal ? PERSONAL_STROKE_COLOR : '#0d221c', 'circle-opacity': personal ? 0.42 : 0.6, 'circle-blur': 0.65
-      }
-    },
-    {
-      id: 'dots', type: 'circle', source: 'stations',
-      paint: {
-        'circle-radius': personal ? PERSONAL_DOT_RADIUS : NORMAL_DOT_RADIUS,
-        'circle-color': personal ? PERSONAL_DOT_COLOR : NORMAL_DOT_COLOR,
-        'circle-stroke-color': personal ? PERSONAL_STROKE_COLOR : '#ffffff', 'circle-stroke-width': personal ? 1.5 : 0.35
-      }
-    },
-    {
-      id: 'place-ring', type: 'circle', source: 'place',
-      paint: { 'circle-radius': 15, 'circle-color': '#fff4da', 'circle-opacity': 0.1,
-        'circle-stroke-color': '#fff4da', 'circle-stroke-width': 1.5 }
-    },
-    {
-      id: 'active-dot',
-      type: 'circle',
-      source: 'active',
-      paint: { 'circle-radius': 6, 'circle-color': '#fff7e4', 'circle-stroke-color': '#a5452b', 'circle-stroke-width': 3 }
-    },
-    { id: 'selection-halo', type: 'circle', source: 'selected', paint: { 'circle-radius': 15, 'circle-color': '#ffe1a555', 'circle-stroke-color': '#fff2cbbb', 'circle-stroke-width': 1 } },
-    { id: 'selection', type: 'circle', source: 'selected', paint: { 'circle-radius': 6, 'circle-color': '#a5452b', 'circle-stroke-color': '#fff5d9', 'circle-stroke-width': 3 } },
-    {
-      id: 'selection-name',
-      type: 'symbol',
-      source: 'selected',
-      layout: {
-        'text-field': ['get', 'name'],
-        'text-font': ['Open Sans Semibold'],
-        'text-size': 12,
-        'text-anchor': 'top',
-        'text-offset': [0, 1.6],
-        'text-max-width': 14,
-        'text-allow-overlap': true
+const updateSolarLayers = (map: maplibregl.Map, points: ExplorerPoint[], now: Date) => {
+  const bands = buildNightBandsGeoJSON(now);
+  (map.getSource('night-twilight') as GeoJSONSource | undefined)?.setData(bands.twilight);
+  (map.getSource('night-mid') as GeoJSONSource | undefined)?.setData(bands.midNight);
+  (map.getSource('night-core') as GeoJSONSource | undefined)?.setData(bands.deepNight);
+  (map.getSource('terminator-line') as GeoJSONSource | undefined)?.setData(bands.terminatorLine);
+  (map.getSource('city-lights') as GeoJSONSource | undefined)?.setData(buildNightCityLightsGeoJSON(points, now));
+};
+
+const buildStyle = (
+  points: ExplorerPoint[],
+  personalPoints: ExplorerPoint[],
+  personal = false
+): maplibregl.StyleSpecification => {
+  const now = new Date();
+  const bands = buildNightBandsGeoJSON(now);
+  const cityLights = buildNightCityLightsGeoJSON(points, now);
+
+  return {
+    version: 8,
+    projection: { type: 'globe' },
+    glyphs: 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf',
+    sources: {
+      satellite: {
+        type: 'raster',
+        tiles: [SATELLITE_TILE_URL],
+        tileSize: 256,
+        maxzoom: 19,
+        attribution: '<a href="https://www.esri.com" target="_blank" rel="noreferrer">Esri</a> World Imagery · <a href="https://www.geonames.org" target="_blank" rel="noreferrer">GeoNames</a>'
       },
-      paint: { 'text-color': '#fff7e4', 'text-halo-color': '#324439', 'text-halo-width': 2 }
-    }
-  ]
-});
+      'night-twilight': { type: 'geojson', data: bands.twilight },
+      'night-mid': { type: 'geojson', data: bands.midNight },
+      'night-core': { type: 'geojson', data: bands.deepNight },
+      'terminator-line': { type: 'geojson', data: bands.terminatorLine },
+      'city-lights': { type: 'geojson', data: cityLights },
+      'flight-arc': { type: 'geojson', data: EMPTY },
+      'personal-beacons': { type: 'geojson', data: toPlaces(personalPoints) },
+      countries: { type: 'geojson', data: borders() },
+      stations: { type: 'geojson', data: toPlaces(points) },
+      selected: { type: 'geojson', data: EMPTY },
+      active: { type: 'geojson', data: EMPTY },
+      place: { type: 'geojson', data: EMPTY }
+    },
+    layers: [
+      // Transparent sky: the app's own themed background shows around the planet.
+      { id: 'sky', type: 'background', paint: { 'background-color': '#eadbc3', 'background-opacity': 0 } },
+      {
+        id: 'earth',
+        type: 'raster',
+        source: 'satellite',
+        paint: { 'raster-saturation': -0.1, 'raster-contrast': 0.14, 'raster-brightness-max': 0.82, 'raster-fade-duration': 200 }
+      },
+      // Real astronomical night hemisphere layered in three soft twilight steps.
+      {
+        id: 'night-twilight',
+        type: 'fill',
+        source: 'night-twilight',
+        paint: { 'fill-color': '#09142b', 'fill-opacity': 0.34, 'fill-antialias': false }
+      },
+      {
+        id: 'night-mid',
+        type: 'fill',
+        source: 'night-mid',
+        paint: { 'fill-color': '#060d20', 'fill-opacity': 0.30, 'fill-antialias': false }
+      },
+      {
+        id: 'night-core',
+        type: 'fill',
+        source: 'night-core',
+        paint: { 'fill-color': '#030816', 'fill-opacity': 0.24, 'fill-antialias': false }
+      },
+      {
+        id: 'terminator-glow',
+        type: 'line',
+        source: 'terminator-line',
+        paint: { 'line-color': '#f2aa60', 'line-width': 10, 'line-blur': 7, 'line-opacity': 0.30 }
+      },
+      {
+        id: 'terminator-line',
+        type: 'line',
+        source: 'terminator-line',
+        paint: { 'line-color': '#ffe2ae', 'line-width': 1.1, 'line-opacity': 0.48 }
+      },
+      {
+        id: 'borders',
+        type: 'line',
+        source: 'countries',
+        paint: { 'line-color': '#ffdfad', 'line-opacity': 0.38, 'line-width': 0.65 }
+      },
+      // Warm urban lights shining only on the night/twilight side of the planet.
+      {
+        id: 'city-lights-halo',
+        type: 'circle',
+        source: 'city-lights',
+        paint: {
+          'circle-radius': ['*', ['get', 'weight'], 6.5],
+          'circle-color': '#ffae42',
+          'circle-blur': 0.9,
+          'circle-opacity': ['*', ['get', 'intensity'], 0.42]
+        }
+      },
+      {
+        id: 'city-lights-core',
+        type: 'circle',
+        source: 'city-lights',
+        paint: {
+          'circle-radius': ['*', ['get', 'weight'], 1.9],
+          'circle-color': '#fff0b8',
+          'circle-blur': 0.35,
+          'circle-opacity': ['*', ['get', 'intensity'], 0.82]
+        }
+      },
+      // Luminous great-circle arc drawn during long flights between stations.
+      {
+        id: 'flight-arc-glow',
+        type: 'line',
+        source: 'flight-arc',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#f6b868', 'line-width': 5, 'line-blur': 3, 'line-opacity': 0.42 }
+      },
+      {
+        id: 'flight-arc-line',
+        type: 'line',
+        source: 'flight-arc',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#fff2cf', 'line-width': 1.6, 'line-dasharray': [2, 2], 'line-opacity': 0.9 }
+      },
+      {
+        id: 'active-halo',
+        type: 'circle',
+        source: 'active',
+        paint: { 'circle-radius': 14, 'circle-color': '#ffd08a55', 'circle-stroke-color': '#ffe3b3', 'circle-stroke-width': 1.5, 'circle-blur': 0.2 }
+      },
+      {
+        id: 'dots-glow',
+        type: 'circle',
+        source: 'stations',
+        paint: {
+          'circle-radius': personal ? PERSONAL_GLOW_RADIUS : NORMAL_GLOW_RADIUS,
+          'circle-color': personal ? PERSONAL_STROKE_COLOR : '#0d221c',
+          'circle-opacity': personal ? 0.42 : 0.6,
+          'circle-blur': 0.65
+        }
+      },
+      {
+        id: 'dots',
+        type: 'circle',
+        source: 'stations',
+        paint: {
+          'circle-radius': personal ? PERSONAL_DOT_RADIUS : NORMAL_DOT_RADIUS,
+          'circle-color': personal ? PERSONAL_DOT_COLOR : NORMAL_DOT_COLOR,
+          'circle-stroke-color': personal ? PERSONAL_STROKE_COLOR : '#ffffff',
+          'circle-stroke-width': personal ? 1.5 : 0.35
+        }
+      },
+      {
+        id: 'place-ring',
+        type: 'circle',
+        source: 'place',
+        paint: {
+          'circle-radius': 15,
+          'circle-color': '#fff4da',
+          'circle-opacity': 0.1,
+          'circle-stroke-color': '#fff4da',
+          'circle-stroke-width': 1.5
+        }
+      },
+      // Listener's personal saved finds glow warmly in both modes.
+      {
+        id: 'personal-beacons-aura',
+        type: 'circle',
+        source: 'personal-beacons',
+        paint: {
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 0, 7, 5, 11, 10, 14],
+          'circle-color': '#ffd078',
+          'circle-opacity': 0.38,
+          'circle-blur': 0.75
+        }
+      },
+      {
+        id: 'personal-beacons-star',
+        type: 'circle',
+        source: 'personal-beacons',
+        paint: {
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 0, 2.8, 5, 4.4, 10, 5.8],
+          'circle-color': '#fff4d1',
+          'circle-stroke-color': '#d97a38',
+          'circle-stroke-width': 1.5
+        }
+      },
+      {
+        id: 'active-dot',
+        type: 'circle',
+        source: 'active',
+        paint: { 'circle-radius': 6, 'circle-color': '#fff7e4', 'circle-stroke-color': '#a5452b', 'circle-stroke-width': 3 }
+      },
+      { id: 'selection-halo', type: 'circle', source: 'selected', paint: { 'circle-radius': 15, 'circle-color': '#ffe1a555', 'circle-stroke-color': '#fff2cbbb', 'circle-stroke-width': 1 } },
+      { id: 'selection', type: 'circle', source: 'selected', paint: { 'circle-radius': 6, 'circle-color': '#a5452b', 'circle-stroke-color': '#fff5d9', 'circle-stroke-width': 3 } },
+      {
+        id: 'selection-name',
+        type: 'symbol',
+        source: 'selected',
+        layout: {
+          'text-field': ['get', 'name'],
+          'text-font': ['Open Sans Semibold'],
+          'text-size': 12,
+          'text-anchor': 'top',
+          'text-offset': [0, 1.6],
+          'text-max-width': 14,
+          'text-allow-overlap': true
+        },
+        paint: { 'text-color': '#fff7e4', 'text-halo-color': '#324439', 'text-halo-width': 2 }
+      }
+    ]
+  };
+};
 
 export const ExplorerMap = ({
   points,
+  personalPoints = [],
   personal = false,
   selectedId,
   placeId,
@@ -201,13 +346,16 @@ export const ExplorerMap = ({
   const mapRef = useRef<maplibregl.Map | null>(null);
   const readyRef = useRef(false);
   const pointsRef = useRef(points);
+  const personalPointsRef = useRef(personalPoints);
   const callbacksRef = useRef({ onReady, onPick, onGroup, onUserMove, onError });
   const userMovedRef = useRef(false);
   const worldViewRef = useRef(false);
   const flightKeyRef = useRef<number | null>(null);
+  const arcClearTimerRef = useRef<number | null>(null);
   useEffect(() => {
     callbacksRef.current = { onReady, onPick, onGroup, onUserMove, onError };
     pointsRef.current = points;
+    personalPointsRef.current = personalPoints;
   });
 
   useEffect(() => {
@@ -217,7 +365,7 @@ export const ExplorerMap = ({
     worldViewRef.current = false;
     const map = new maplibregl.Map({
       container: host,
-      style: buildStyle(pointsRef.current, personal),
+      style: buildStyle(pointsRef.current, personalPointsRef.current, personal),
       center: [EXPLORER_WORLD.lon, EXPLORER_WORLD.lat],
       zoom: EXPLORER_WORLD_ZOOM,
       attributionControl: { compact: true },
@@ -275,6 +423,8 @@ export const ExplorerMap = ({
       if (disposed) return;
       readyRef.current = true;
       (map.getSource('stations') as GeoJSONSource).setData(toPlaces(pointsRef.current));
+      (map.getSource('personal-beacons') as GeoJSONSource | undefined)?.setData(toPlaces(personalPointsRef.current));
+      updateSolarLayers(map, pointsRef.current, new Date());
       map.triggerRepaint();
       callbacksRef.current.onReady?.();
     });
@@ -300,18 +450,27 @@ export const ExplorerMap = ({
       const box: [[number, number], [number, number]] = [
         [event.point.x - 22, event.point.y - 22], [event.point.x + 22, event.point.y + 22]
       ];
-      const hits = map.queryRenderedFeatures(box, { layers: ['dots'] });
+      const hits = map.queryRenderedFeatures(box, { layers: ['personal-beacons-star', 'dots'] });
       const distance = (hit: maplibregl.MapGeoJSONFeature) => {
         const p = map.project((hit.geometry as GeoJSON.Point).coordinates as [number, number]);
         return Math.hypot(p.x - event.point.x, p.y - event.point.y);
       };
-      const hit = hits.filter(hit => distance(hit) <= 22).sort((a, b) => distance(a) - distance(b))[0];
+      const seen = new Set<string>();
+      const uniqueHits = hits.filter((hit) => {
+        const id = String(hit.properties?.id ?? '');
+        if (!id || seen.has(id)) return false;
+        seen.add(id);
+        return true;
+      });
+      const hit = uniqueHits.filter((h) => distance(h) <= 22).sort((a, b) => distance(a) - distance(b))[0];
       if (!hit) return;
       // Read the unquantized coordinate from the catalogue; rendered tile
       // geometry may have been rounded by the worker.
-      const anchor = pointsRef.current.find(p => p.id === String(hit.properties.id));
+      const hitId = String(hit.properties.id);
+      const allKnown = [...pointsRef.current, ...personalPointsRef.current];
+      const anchor = pointsRef.current.find((p) => p.id === hitId) ?? allKnown.find((p) => p.id === hitId);
       if (!anchor) return;
-      const ids = pointsRef.current.filter(p => p.lat === anchor.lat && p.lon === anchor.lon).map(p => p.id);
+      const ids = pointsRef.current.filter((p) => p.lat === anchor.lat && p.lon === anchor.lon).map((p) => p.id);
       if (ids.length > 1) callbacksRef.current.onGroup(ids);
       else callbacksRef.current.onPick(anchor.id);
     });
@@ -321,10 +480,16 @@ export const ExplorerMap = ({
     const reset = () => {
       map.getCanvas().style.cursor = '';
     };
-    for (const layer of ['dots', 'place-ring', 'selection-halo']) {
+    for (const layer of ['dots', 'personal-beacons-star', 'place-ring', 'selection-halo']) {
       map.on('mouseenter', layer, pointer);
       map.on('mouseleave', layer, reset);
     }
+
+    // Advance the real day/night line once per minute while the Globe is open.
+    const solarTimer = window.setInterval(() => {
+      if (disposed || !readyRef.current) return;
+      updateSolarLayers(map, pointsRef.current, new Date());
+    }, 60_000);
 
     // MapLibre globe cold-mount workaround, same as the reticle Globe: the first
     // tiles arrive but the renderer commits nothing until the camera moves.
@@ -414,6 +579,8 @@ export const ExplorerMap = ({
     return () => {
       disposed = true;
       window.clearInterval(warm);
+      window.clearInterval(solarTimer);
+      if (arcClearTimerRef.current !== null) window.clearTimeout(arcClearTimerRef.current);
       if (resizeTimer !== null) window.clearTimeout(resizeTimer);
       observer.disconnect();
       host.removeEventListener('pointerdown', onPointerDown);
@@ -443,8 +610,15 @@ export const ExplorerMap = ({
   useEffect(() => {
     syncWhenReady((map) => {
       (map.getSource('stations') as GeoJSONSource).setData(toPlaces(points));
+      (map.getSource('city-lights') as GeoJSONSource | undefined)?.setData(buildNightCityLightsGeoJSON(points));
     });
   }, [points]);
+
+  useEffect(() => {
+    syncWhenReady((map) => {
+      (map.getSource('personal-beacons') as GeoJSONSource | undefined)?.setData(toPlaces(personalPoints));
+    });
+  }, [personalPoints]);
 
   useEffect(() => {
     syncWhenReady((map) => {
@@ -478,6 +652,10 @@ export const ExplorerMap = ({
     flightKeyRef.current = flight.key;
     syncWhenReady((map) => {
       userMovedRef.current = false;
+      if (arcClearTimerRef.current !== null) {
+        window.clearTimeout(arcClearTimerRef.current);
+        arcClearTimerRef.current = null;
+      }
       const isWorld = flight.center.lat === EXPLORER_WORLD.lat && flight.center.lon === EXPLORER_WORLD.lon && flight.zoom === EXPLORER_WORLD_ZOOM;
       const isCountry = flight.zoom === EXPLORER_COUNTRY_ZOOM;
       worldViewRef.current = isWorld;
@@ -488,9 +666,46 @@ export const ExplorerMap = ({
         : isCountry && window.matchMedia('(min-width: 1200px)').matches
           ? Math.min(2.5, worldZoomForSize(width, height) + 0.55)
           : flight.zoom;
+
+      const currentCenter = map.getCenter();
+      const from: LatLon = { lat: currentCenter.lat, lon: currentCenter.lng };
+      const dist = angularDistanceDeg(from, flight.center);
+      const shouldArc = !reduceMotion() && !isWorld && (Boolean(flight.arc) || dist >= 12);
+      const arcSource = map.getSource('flight-arc') as GeoJSONSource | undefined;
+
+      if (shouldArc) {
+        arcSource?.setData(greatCircleArc(from, flight.center));
+        const duration = Math.min(1350, Math.max(750, Math.round(dist * 10)));
+        map.once('moveend', () => {
+          arcClearTimerRef.current = window.setTimeout(() => {
+            arcClearTimerRef.current = null;
+            if (mapRef.current === map) {
+              (map.getSource('flight-arc') as GeoJSONSource | undefined)?.setData(EMPTY);
+            }
+          }, 1800);
+        });
+        map.flyTo({
+          center: [flight.center.lon, flight.center.lat],
+          zoom,
+          curve: 1.38,
+          duration,
+          essential: true
+        });
+        return;
+      }
+
+      arcSource?.setData(EMPTY);
       map.easeTo({ center: [flight.center.lon, flight.center.lat], zoom, duration: reduceMotion() ? 0 : 650 });
     });
   }, [flight]);
 
-  return <div className="explorer-map" ref={hostRef} data-globe-warmup="active" />;
+  return (
+    <div
+      className="explorer-map"
+      ref={hostRef}
+      data-globe-warmup="active"
+      data-night-earth="true"
+      data-personal-beacons={String(personalPoints.length)}
+    />
+  );
 };

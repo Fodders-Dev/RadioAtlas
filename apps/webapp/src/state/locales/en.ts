@@ -98,7 +98,10 @@ export const enDictionary = {
     noCoords: 'This source has no exact coordinates. Its country is open instead.', onMap: 'On the map',
     unlocated: 'Without exact coordinates: {count}. Not on the map, but in the catalogue.',
     unlocatedMore: '{count} more without exact coordinates', unlocatedAction: 'All stations in this country', openList: 'Open the list',
-    unlocatedKicker: 'All stations in this country', unlocatedCopy: 'The full country catalogue, including stations without a point on the map.'
+    unlocatedKicker: 'All stations in this country', unlocatedCopy: 'The full country catalogue, including stations without a point on the map.',
+    surprise: 'Surprise me', surpriseAria: 'Fly to an unfamiliar place on the globe',
+    localTimeLabel: 'Local time',
+    phase: { day: 'day', dawn: 'dawn', dusk: 'dusk', night: 'night' }
   },
   // Calm Home in the A4 «Journal» composition: stories over real catalogue
   // filters, real sources, countries on the globe, honest empty states.
@@ -117,6 +120,18 @@ export const enDictionary = {
     liraGuide: 'Your music guide', liraHelp: 'What Лира can do', liraHelpTitle: 'Hi, I am Лира — your music guide.', liraHelpCopy: 'I find a station by genre, country or mood, tell what song is on, suggest something alike and show the source on the globe. I answer from the RadioAtlas catalogue and what the station itself broadcasts.', liraHelpNote: 'When there is no data about a station, I say so — I do not invent.', liraAsk: 'What shall we listen to?', liraOpening: 'Unhurried jazz, something from Tokyo, or “surprise me” — where do we start?', liraOpenFirst: 'We could start with {name}', liraOpenSecond: 'Or turn to {name}', liraOpenGenre: ' — that is {genre}', liraOpenAsk: 'Which way do we go?', liraOpenAskOne: 'Or ask for something of your own.', liraOnAir: 'On air now', liraPicks: 'From today’s catalogue', mapTitle: 'Music on the map', mapAll: 'Globe', mapHint: 'Tap a country and land among its stations.',
     exploreCountry: 'Explore', aroundTitle: 'Around the world', aroundCopy: 'The catalogue’s country of the day. Sources with a character of their own.', aroundMore: 'On the map',
     genresTitle: 'Find your sound', genresAll: 'All genres', teaserTitle: 'Your small discoveries', teaserCopy: 'Finds, favourite stations and your own collections',
+    memoryTitle: 'Remember where you found this?',
+    memoryToday: 'today',
+    memoryYesterday: 'yesterday',
+    memoryDaysAgo: { one: '{count} day ago', few: '{count} days ago', many: '{count} days ago', other: '{count} days ago' },
+    memoryCaughtPrefix: 'Here you caught',
+    memoryStationFinds: { one: 'You have {count} find from this station', few: 'You have {count} finds from this station', many: 'You have {count} finds from this station', other: 'You have {count} finds from this station' },
+    memoryAction: 'What’s on air there now?',
+    memoryActionLive: 'On air right now',
+    memoryActionLoading: 'Tuning in…',
+    memoryOnGlobe: 'On map',
+    memoryOnGlobeAria: 'Show {place} on the globe',
+    memoryUnavailable: 'This station is unavailable right now.',
     findsTitle: 'Your finds', findsAll: 'All finds', findsServicesHint: 'Hear a track on air — bookmark it and open in YouTube Music, SoundCloud, YouTube, Spotify, or Yandex Music.', searchPlaceholder: 'Search stations, countries, genres…', openTrackInService: 'Open in music service', openTrackInNamed: 'In {service}', catchTrack: 'Save find', caughtTrack: 'Saved', backToSource: 'Back to the source', communityKicker: 'NEXT CHAPTER', communityTitle: 'Radio brings tastes together.',
     communityCopy: 'Community collections will live here. There are no public collections yet.', communityAction: 'Make your own',
     continueTitle: 'Keep exploring', catalogNote: 'Name, country and tags come from the catalogue. Tags describe the station, not the current track.',

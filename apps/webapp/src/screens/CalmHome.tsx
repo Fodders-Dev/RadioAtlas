@@ -24,6 +24,8 @@ import { CalmSourceSheet } from './CalmSourceSheet';
 import { CalmStoriesSheet } from './CalmStoriesSheet';
 import { CalmStationRow } from './CalmStationRow';
 import { CalmDiscoveryStage } from './CalmDiscoveryStage';
+import { HomeMemoryCard } from './HomeMemoryCard';
+import { pickHomeMemory } from '../lib/homeMemory';
 import { prewarmStations } from '../lib/streamPrewarm';
 import { resolveNowPlayingTrust } from '../lib/trackTrust';
 import { MUSIC_SERVICE_UI_ORDER, SERVICE_SHORT_LABELS } from '../lib/musicServiceLinks';
@@ -84,10 +86,10 @@ const CalmHomePoster = ({ story, word, lead = false }: { story: CalmStory; word?
 
 export function CalmHome({ station, stations, discoveryStations, moodRails, onPlay, onSearch }: Props) {
   const { t, locale } = useLocale();
-  const { summary } = useCatalog();
+  const { summary, fetchStationById } = useCatalog();
   const { player, nowPlaying, nowPlayingStatus, copyTrack, queue, playNext, playPrevious, playStation } = usePlayback();
   const { trackHistory, knownStations, favorites, recent, playbackHistory, isStationHiddenFromRecommendations, isFavorite, toggleFavorite } = useLibrary();
-  const { setActiveSection, openLibraryTab, homeState, setGlobeFocusRegionId, setSkinLabOpen, requestChat } = useShell();
+  const { setActiveSection, openLibraryTab, homeState, setGlobeFocusRegionId, setGlobeFocusStationId, setSkinLabOpen, requestChat } = useShell();
   const { preferredService, preferredShortLabel, selectDefaultService, openTrackInService, pickerModal } = useTrackServiceOpener();
   const [discovery] = useState(() => resumeDiscovery(homeState.sessionSeed));
   const [sourceFind, setSourceFind] = useState<TrackHistoryItem | null>(null);
@@ -146,13 +148,16 @@ export function CalmHome({ station, stations, discoveryStations, moodRails, onPl
       countries: topCountries(pool, typeof window !== 'undefined' && window.innerWidth >= 600 ? 6 : 3),
       around: summary?.aroundTheWorld && aroundList.length ? { label: summary.aroundTheWorld.label, stations: aroundList } : null,
       genres: calmGenreGroups(pool).slice(0, typeof window !== 'undefined' && window.innerWidth >= 900 ? 12 : 8),
-      finds: trackHistory.slice(0, 3)
+      finds: trackHistory.slice(0, 3),
+      memory: pickHomeMemory({ trackHistory, knownStations, sessionSeed: homeState.sessionSeed, locale })
     };
   });
   const [sheet, setSheet] = useState<Sheet>(null);
   const [source, setSource] = useState<StationLite | null>(null);
   const [allStories, setAllStories] = useState(false);
   const [homeServiceBarOpen, setHomeServiceBarOpen] = useState(false);
+  const [memoryBusy, setMemoryBusy] = useState(false);
+  const [memoryError, setMemoryError] = useState(false);
   useEffect(() => () => { discovery.scrollY = window.scrollY; }, [discovery]);
 
   // The choice: the visit's pool, the listener's own stations first, and the
@@ -260,6 +265,40 @@ export function CalmHome({ station, stations, discoveryStations, moodRails, onPl
   };
   const ai = isAiAssistantEnabled();
   const openGlobe = (country: string) => { setGlobeFocusRegionId(country); setActiveSection('globe'); };
+  const handleMemoryListen = async () => {
+    const memory = visit.memory;
+    if (!memory) return;
+    if (player.current?.stationuuid === memory.find.stationId && player.isPlaying && !player.pending) {
+      void player.toggle();
+      return;
+    }
+    setMemoryError(false);
+    if (memory.station?.url_resolved) {
+      reportFindAction(memory.find, 'station', 'home');
+      onPlay(memory.station, [memory.station], 'home-memory');
+      return;
+    }
+    setMemoryBusy(true);
+    try {
+      const resolved = await fetchStationById(memory.find.stationId);
+      if (!resolved || !resolved.url_resolved) {
+        setMemoryError(true);
+        return;
+      }
+      reportFindAction(memory.find, 'station', 'home');
+      onPlay(resolved, [resolved], 'home-memory');
+    } catch {
+      setMemoryError(true);
+    } finally {
+      setMemoryBusy(false);
+    }
+  };
+  const handleMemoryGlobe = () => {
+    const memory = visit.memory;
+    if (!memory) return;
+    setGlobeFocusStationId(memory.find.stationId);
+    setActiveSection('globe');
+  };
   const openLibrary = (tab: 'tracks' | 'collections' | 'favorites') => openLibraryTab(tab);
   const storyTitle = (story: CalmStory) => t(`journal.stories.${story.copyKey}.title`);
   const storyKicker = (story: CalmStory) => t(`journal.stories.${story.copyKey}.kicker`);
@@ -397,6 +436,16 @@ export function CalmHome({ station, stations, discoveryStations, moodRails, onPl
         </section>}
 
     </div>
+    {visit.memory && (
+      <HomeMemoryCard
+        memory={visit.memory}
+        isPlaying={player.current?.stationuuid === visit.memory.find.stationId && player.isPlaying && !player.pending}
+        busy={memoryBusy}
+        error={memoryError}
+        onListen={() => { void handleMemoryListen(); }}
+        onShowOnGlobe={handleMemoryGlobe}
+      />
+    )}
     <div className="calm-home-first-row">
       <div className="calm-home-radio">
         <section className="calm-section calm-live" data-calm-live data-calm-live-catalog>

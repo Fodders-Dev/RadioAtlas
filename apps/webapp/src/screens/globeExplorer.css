@@ -35,7 +35,7 @@
 
 .explorer-stage { position: absolute; inset: 0 0 calc(var(--explorer-deck) + var(--explorer-panel) - 16px); transition: bottom var(--explorer-panel-transition); }
 .explorer-map { position: absolute; inset: 0; }
-.explorer-map .maplibregl-ctrl-bottom-right { bottom: 14px; right: 6px; }
+.explorer-map .maplibregl-ctrl-bottom-right { bottom: 72px; right: 8px; }
 .explorer-map .maplibregl-ctrl-attrib { font-size: 9px; line-height: 14px; background: color-mix(in srgb, var(--bg) 70%, transparent); color: var(--text); border-radius: 10px; }
 .explorer-map .maplibregl-ctrl-attrib a { color: inherit; }
 .explorer-vignette { position: absolute; inset: 0; background: linear-gradient(color-mix(in srgb, var(--bg) 78%, transparent), color-mix(in srgb, var(--bg) 26%, transparent) 12%, transparent 24%); pointer-events: none; }
@@ -43,7 +43,7 @@
 .explorer-map-error .explorer-primary { display: inline-flex; align-items: center; justify-content: center; min-width: 112px; min-height: 46px; padding: 0 20px; border: 1px solid var(--calm-edge, var(--border)); border-radius: 23px; background: var(--accent); color: var(--accent-ink, var(--bg)); box-shadow: inset 0 1px 0 var(--calm-glint, transparent), var(--calm-shadow, 0 6px 16px #0003); font-weight: 700; }
 
 /* Floating map controls: glass over imagery, 44px targets. */
-.explorer-glass, .explorer-country-switch, .explorer-world, .explorer-zoom .explorer-icon, .explorer-search-here {
+.explorer-glass, .explorer-country-switch, .explorer-world, .explorer-zoom .explorer-icon, .explorer-search-here, .explorer-surprise, .explorer-stage-clock {
   background: var(--calm-glass, var(--bg)); border: 1px solid var(--calm-edge, var(--border));
   box-shadow: inset 0 1px 0 var(--calm-glint, transparent), var(--calm-shadow, 0 6px 16px #0003);
   -webkit-backdrop-filter: blur(22px) saturate(150%); backdrop-filter: blur(22px) saturate(150%);
@@ -67,6 +67,25 @@
 .explorer-search-here { position: absolute; top: calc(120px + var(--shell-safe-top, 0px)); left: 50%; transform: translateX(-50%); z-index: 4; display: flex; gap: 7px; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 22px; font-size: 12px; font-weight: 700; white-space: nowrap; }
 .explorer-search-here svg { width: 17px; height: 17px; fill: currentColor; }
 .explorer-search-here:active { transform: translateX(-50%) scale(.97); }
+.explorer-stage-clock {
+  position: absolute; left: 12px; bottom: 24px; z-index: 3;
+  display: inline-flex; align-items: center; gap: 6px;
+  max-width: calc(100% - 168px); min-height: 36px; padding: 0 12px; border-radius: 18px;
+  font-size: 12px; line-height: 1.2; color: var(--calm-ink, var(--text)); pointer-events: none;
+}
+.explorer-stage-clock strong { flex: none; font-size: 13px; font-weight: 760; font-variant-numeric: tabular-nums; }
+.explorer-clock-meta { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--calm-secondary, var(--muted)); font-size: 11px; }
+.explorer-clock-dot { flex: 0 0 8px; width: 8px; height: 8px; border-radius: 50%; background: #f3b557; box-shadow: 0 0 8px #f3b557aa; }
+.explorer-stage-clock[data-phase='night'] .explorer-clock-dot { background: #a8bfff; box-shadow: 0 0 8px #a8bfff99; }
+.explorer-stage-clock[data-phase='dawn'] .explorer-clock-dot,
+.explorer-stage-clock[data-phase='dusk'] .explorer-clock-dot { background: #f08d63; box-shadow: 0 0 8px #f08d63aa; }
+.explorer-surprise {
+  position: absolute; right: 12px; bottom: 22px; z-index: 3;
+  display: inline-flex; align-items: center; gap: 6px;
+  min-width: 44px; min-height: 44px; padding: 0 14px; border-radius: 22px;
+  font-size: 12.5px; font-weight: 700; white-space: nowrap; color: var(--calm-ink, var(--text));
+}
+.explorer-surprise svg { width: 16px; height: 16px; flex: 0 0 16px; fill: var(--accent); }
 
 .explorer-icon { display: grid; place-items: center; flex: 0 0 44px; width: 44px; height: 44px; border-radius: 14px; }
 .explorer-icon svg { width: 18px; height: 18px; fill: currentColor; }
@@ -157,6 +176,9 @@
   .source-preview-art { display: none; }
   .source-preview-actions .explorer-text { padding: 0 4px; }
   .explorer-country-switch { max-width: calc(100% - 84px); font-size: 13px; padding: 0 11px; }
+  .explorer-stage-clock { max-width: calc(100% - 148px); padding: 0 9px; gap: 5px; }
+  .explorer-clock-meta { display: none; }
+  .explorer-surprise { padding: 0 11px; font-size: 12px; }
 }
 @media (max-width: 1199px) {
   .screen-globe-explorer .explorer-stage { container-type: size; }
@@ -169,7 +191,7 @@
   .explorer-stage, .explorer-panel { transition: none; }
 }
 @media (prefers-reduced-transparency: reduce) {
-  .explorer-panel, .explorer-country-switch, .explorer-world, .explorer-zoom .explorer-icon, .explorer-search-here { background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .explorer-panel, .explorer-country-switch, .explorer-world, .explorer-zoom .explorer-icon, .explorer-search-here, .explorer-surprise, .explorer-stage-clock { background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 .app-shell-v2[data-low-power='true'] .explorer-panel { -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
 
@@ -186,6 +208,7 @@
 }
 @container (max-height: 205px) {
   .screen-globe-explorer[data-personal-mode='false'] .explorer-search-here { display: none; }
+  .explorer-stage-clock { display: none; }
 }
 
 /* Desktop gives the globe a broad field and discovery a real column. */
@@ -214,6 +237,12 @@
   .screen-globe-explorer .explorer-legend { top: 70px; left: 10px; right: 10px; padding: 0 8px; }
   .screen-globe-explorer .explorer-zoom { top: 128px; right: 14px; }
   .screen-globe-explorer .explorer-search-here { top: 128px; left: 50%; }
+  .screen-globe-explorer .explorer-stage-clock { left: 18px; bottom: 18px; max-width: calc(100% - 210px); min-height: 40px; padding: 0 14px; }
+  .screen-globe-explorer .explorer-surprise { right: 18px; bottom: 18px; padding: 0 18px; font-size: 13.5px; }
+  .screen-globe-explorer .explorer-map .maplibregl-ctrl-bottom-right { bottom: 68px; right: 14px; }
+  .app-shell-v2[data-dock='bar'] .screen-globe-explorer .explorer-stage-clock,
+  .app-shell-v2[data-dock='bar'] .screen-globe-explorer .explorer-surprise { bottom: 96px; }
+  .app-shell-v2[data-dock='bar'] .screen-globe-explorer .explorer-map .maplibregl-ctrl-bottom-right { bottom: 148px; }
   .screen-globe-explorer .explorer-panel {
     top: 0; right: 0; bottom: calc(var(--explorer-deck) + 12px); left: auto;
     width: var(--explorer-column-width); max-width: none; height: auto; margin: 0;

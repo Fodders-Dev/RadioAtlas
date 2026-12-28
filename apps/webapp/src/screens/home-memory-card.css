@@ -1,0 +1,224 @@
+/* «Помнишь, где ты это нашёл?» — personal radio memory card on Home.
+   Editorial postcard/logbook feel using theme tokens so every theme stays legible. */
+
+.home-memory-card {
+  position: relative;
+  display: grid;
+  gap: 14px;
+  overflow: hidden;
+  padding: 18px 18px 16px;
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--calm-line, var(--border)));
+  background:
+    radial-gradient(ellipse at 94% 96%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 62%),
+    var(--calm-solid, var(--surface));
+  color: var(--calm-ink, var(--text));
+  box-shadow: none;
+}
+
+.home-memory-arc {
+  position: absolute;
+  right: -18px;
+  bottom: -22px;
+  width: 196px;
+  height: 112px;
+  pointer-events: none;
+  fill: none;
+  stroke: color-mix(in srgb, var(--accent) 22%, transparent);
+  stroke-width: 1;
+}
+
+.home-memory-arc-dot {
+  fill: color-mix(in srgb, var(--accent) 42%, transparent);
+  stroke: none;
+}
+
+.home-memory-body {
+  position: relative;
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.home-memory-headline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 7px;
+  margin: 0;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: clamp(20px, 5vw, 24px);
+  font-weight: 600;
+  line-height: 1.18;
+  letter-spacing: -0.02em;
+  color: var(--calm-ink, var(--text));
+  overflow-wrap: anywhere;
+}
+
+.home-memory-flag {
+  font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', system-ui, sans-serif;
+  font-size: 0.9em;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.home-memory-track {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--calm-ink, var(--text));
+  overflow-wrap: anywhere;
+}
+
+.home-memory-track > span {
+  color: var(--calm-secondary, var(--muted));
+}
+
+.home-memory-track > em {
+  font-style: italic;
+  font-weight: 680;
+  color: var(--calm-ink, var(--text));
+}
+
+.home-memory-meta {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: var(--calm-secondary, var(--muted));
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.home-memory-meta > strong {
+  font-weight: 650;
+  color: var(--calm-ink, var(--text));
+}
+
+.home-memory-error {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.home-memory-actions {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.home-memory-play {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  min-width: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 23px;
+  background: var(--accent);
+  color: var(--accent-ink, #fff6ec);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.15;
+  cursor: pointer;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease;
+}
+
+.home-memory-play:hover:not(:disabled) {
+  opacity: 0.94;
+}
+
+.home-memory-play:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.home-memory-play:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.home-memory-play svg {
+  width: 17px;
+  height: 17px;
+  flex: 0 0 17px;
+  fill: currentColor;
+}
+
+.home-memory-globe {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 14px;
+  border: 1px solid color-mix(in srgb, var(--calm-ink, var(--text)) 18%, transparent);
+  border-radius: 22px;
+  background: color-mix(in srgb, var(--calm-surface, var(--surface)) 86%, transparent);
+  color: var(--calm-ink, var(--text));
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+.home-memory-globe svg {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.home-memory-play:focus-visible,
+.home-memory-globe:focus-visible {
+  outline: 2.5px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 350px) {
+  .home-memory-card {
+    padding: 15px 14px 14px;
+  }
+
+  .home-memory-actions {
+    width: 100%;
+  }
+
+  .home-memory-play {
+    flex: 1 1 100%;
+    padding: 0 14px;
+    font-size: 13px;
+  }
+}
+
+@media (min-width: 860px) {
+  .home-memory-card {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 24px;
+    padding: 20px 24px;
+  }
+
+  .home-memory-actions {
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-memory-play,
+  .home-memory-globe {
+    transition: none;
+  }
+}

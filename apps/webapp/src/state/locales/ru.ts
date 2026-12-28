@@ -98,7 +98,10 @@ export const ruDictionary = {
     noCoords: 'У источника нет точных координат. Открыта его страна.', onMap: 'На карте',
     unlocated: 'Без точных координат: {count}. На карте их не показать, но они есть в каталоге.',
     unlocatedMore: 'Ещё {count} без точных координат', unlocatedAction: 'Все эфиры страны', openList: 'Открыть список',
-    unlocatedKicker: 'Все эфиры страны', unlocatedCopy: 'Полный каталог страны, включая станции без точки на карте.'
+    unlocatedKicker: 'Все эфиры страны', unlocatedCopy: 'Полный каталог страны, включая станции без точки на карте.',
+    surprise: 'Удиви меня', surpriseAria: 'Перелететь в незнакомое место на глобусе',
+    localTimeLabel: 'Местное время',
+    phase: { day: 'день', dawn: 'рассвет', dusk: 'закат', night: 'ночь' }
   },
   // Calm Home in the A4 «Журнал» composition: stories over real catalogue
   // filters, real sources, countries on the globe, honest empty states.
@@ -117,6 +120,18 @@ export const ruDictionary = {
     liraGuide: 'Ваш музыкальный проводник', liraHelp: 'Что умеет Лира', liraHelpTitle: 'Привет, я Лира — музыкальный проводник.', liraHelpCopy: 'Найду станцию по жанру, стране или настроению, расскажу, что за песня играет, предложу похожее и покажу источник на глобусе. Отвечаю по каталогу RadioAtlas и тому, что станция передаёт сама.', liraHelpNote: 'Если данных о станции нет, я так и скажу — придумывать не стану.', liraAsk: 'Что послушаем?', liraOpening: 'Джаз без спешки, что-то из Токио или «удиви меня» — с чего начнём?', liraOpenFirst: 'Можно начать с {name}', liraOpenSecond: 'Или свернуть к {name}', liraOpenGenre: ' — там {genre}', liraOpenAsk: 'Какой поворот выбираем?', liraOpenAskOne: 'Или спросите о своём.', liraOnAir: 'Сейчас в эфире', liraPicks: 'Из каталога сегодня', mapTitle: 'Музыка на карте', mapAll: 'Глобус', mapHint: 'Коснитесь страны — и окажитесь среди её эфиров.',
     exploreCountry: 'Исследовать', aroundTitle: 'Вокруг света', aroundCopy: 'Страна дня из каталога. Источники со своим характером.', aroundMore: 'На карте',
     genresTitle: 'Найти свой звук', genresAll: 'Все жанры', teaserTitle: 'Ваши маленькие открытия', teaserCopy: 'Находки, любимые эфиры и свои подборки',
+    memoryTitle: 'Помнишь, где ты это нашёл?',
+    memoryToday: 'сегодня',
+    memoryYesterday: 'вчера',
+    memoryDaysAgo: { one: '{count} день назад', few: '{count} дня назад', many: '{count} дней назад', other: '{count} дней назад' },
+    memoryCaughtPrefix: 'Здесь ты поймал',
+    memoryStationFinds: { one: 'С этой станции у тебя {count} находка', few: 'С этой станции у тебя уже {count} находки', many: 'С этой станции у тебя уже {count} находок', other: 'С этой станции у тебя уже {count} находок' },
+    memoryAction: 'Что там сейчас в эфире?',
+    memoryActionLive: 'В эфире сейчас',
+    memoryActionLoading: 'Подключаем…',
+    memoryOnGlobe: 'На карте',
+    memoryOnGlobeAria: 'Показать {place} на глобусе',
+    memoryUnavailable: 'Эта станция сейчас недоступна.',
     findsTitle: 'Твои находки', findsAll: 'Все находки', findsServicesHint: 'Услышал трек в эфире — сохрани закладкой и открой в YouTube Music, SoundCloud, YouTube, Spotify или Яндекс Музыке.', searchPlaceholder: 'Поиск станций, стран, жанров и волн…', openTrackInService: 'Открыть в муз. сервисе', openTrackInNamed: 'В {service}', catchTrack: 'В Находки', caughtTrack: 'В Находках', backToSource: 'Вернуться к источнику', communityKicker: 'СЛЕДУЮЩАЯ ГЛАВА', communityTitle: 'Радио объединяет вкусы.',
     communityCopy: 'Здесь будут подборки сообщества. Публичных подборок пока нет.', communityAction: 'Собрать свою',
     continueTitle: 'Продолжить исследование', catalogNote: 'Название, страна и теги — из каталога. Теги описывают станцию, а не текущий трек.',

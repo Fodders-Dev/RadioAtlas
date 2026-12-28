@@ -8,6 +8,8 @@ import { resolveNowPlayingTrust } from '../lib/trackTrust';
 import { formatCountryLabel, normalizeStationName, stationLocation } from '../lib/stationUtils';
 import { stationGenreSlug } from '../lib/stationGenre';
 import { buildPersonalAtlas, personalAtlasPoints } from '../lib/personalAtlas';
+import { resolvePlaceClock } from '../lib/placeClock';
+import { pickSurpriseDestination } from '../lib/globeSurprise';
 import { GENRE_FAMILIES, type GenreFamily } from '../domain/contracts';
 import {
   countryCounts,
@@ -219,13 +221,20 @@ export const GlobeExplorer = () => {
   const personalPoints = useMemo(() => personalAtlasPoints(personalEntries), [personalEntries]);
   const [personalPlaceIds, setPersonalPlaceIds] = useState<string[] | null>(null);
   const [personalCountry, setPersonalCountry] = useState<string | null>(null);
+  const [clockNow, setClockNow] = useState(() => Date.now());
+  const surpriseCountriesRef = useRef<Set<string>>(new Set());
   const cameraBeforeAtlas = useRef<Visit['camera']>(null);
   const panelBeforeAtlas = useRef<PanelSize | null>(null);
 
-  const fly = useCallback((center: LatLon, zoom: number) => {
+  useEffect(() => {
+    const id = window.setInterval(() => setClockNow(Date.now()), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const fly = useCallback((center: LatLon, zoom: number, arc = false) => {
     cameraRef.current = { center: { lat: center.lat, lon: center.lon }, zoom };
     flightKey.current += 1;
-    setFlight({ center, zoom, key: flightKey.current });
+    setFlight({ center, zoom, key: flightKey.current, arc });
   }, []);
 
   const resolveStation = useCallback(
@@ -615,10 +624,72 @@ export const GlobeExplorer = () => {
             : t('mapExplorer.title');
   const switchLabel = moved || scope !== 'country' ? t('mapExplorer.countries') : country ? formatCountryLabel(country) : t('mapExplorer.countries');
   const genreSlug = selectedStation ? stationGenreSlug(selectedStation) : null;
+  const handleSurprise = useCallback(() => {
+    if (!points || points.length === 0) return;
+    const baseVisited = new Set<string>([
+      ...(country ? [country] : []),
+      ...favorites.map((s) => s.country).filter(Boolean),
+      ...recent.map((s) => s.country).filter(Boolean),
+      ...personalEntries.map((e) => e.country).filter(Boolean)
+    ]);
+    const visited = new Set([...baseVisited, ...surpriseCountriesRef.current]);
+    const exclude = new Set<string>(selectedId ? [selectedId] : []);
+    let target = pickSurpriseDestination({
+      points,
+      visitedCountries: visited,
+      excludeIds: exclude,
+      currentCenter: cameraRef.current?.center ?? null
+    });
+    if (target && target.country && visited.has(target.country)) {
+      // Exhausted unfamiliar countries: reset session surprise memory and keep exploring.
+      surpriseCountriesRef.current.clear();
+      target = pickSurpriseDestination({
+        points,
+        visitedCountries: baseVisited,
+        excludeIds: exclude,
+        currentCenter: cameraRef.current?.center ?? null
+      });
+    }
+    if (!target) return;
+    if (target.country) surpriseCountriesRef.current.add(target.country);
+    setCountry(target.country);
+    setScope('country');
+    setAreaIds(null);
+    setListTitle(null);
+    setQuery('');
+    setLimit(PAGE);
+    resetListPosition();
+    setMoved(false);
+    setSelectedId(target.id);
+    setPanelSize('normal');
+    fly(target, Math.max(mapHandle.current?.zoom() ?? 0, STATION_ZOOM), true);
+    void resolveStation(target.id).then((station) => {
+      if (!station) notify(t('mapExplorer.stationUnavailable'));
+    });
+  }, [country, favorites, fly, notify, personalEntries, points, recent, resolveStation, selectedId, t]);
+
   const pointLocation = (point: ExplorerPoint) => point.cityLocation
     ? `${point.cityLocation.name} · ${t('mapExplorer.byCity')}`
     : point.state || '';
   const placePoint = listTitle === 'place' && areaIds?.[0] ? pointsById.get(areaIds[0]) : null;
+  const clockPoint = selectedPoint ?? placePoint ?? null;
+  const clockStation = clockPoint ? stationsRef.current.get(clockPoint.id) || null : null;
+  const focusedClock = useMemo(() => {
+    if (!clockPoint) return null;
+    return resolvePlaceClock({
+      lat: clockPoint.lat,
+      lon: clockPoint.lon,
+      country: clockPoint.country,
+      state: clockStation?.state || clockPoint.state,
+      cityName: clockPoint.cityLocation?.name,
+      now: new Date(clockNow),
+      locale
+    });
+  }, [clockNow, clockPoint, clockStation?.state, locale]);
+  const selectedClock = selectedPoint && clockPoint?.id === selectedPoint.id ? focusedClock : null;
+  const clockPlaceLabel = clockPoint
+    ? clockPoint.cityLocation?.name || clockPoint.state?.trim() || formatCountryLabel(clockPoint.country)
+    : '';
   const listHint = placePoint
     ? [pointLocation(placePoint), formatCountryLabel(placePoint.country)].filter(Boolean).join(' · ')
     : genre
@@ -693,6 +764,7 @@ export const GlobeExplorer = () => {
         ) : (
           <ExplorerMap
             points={mapPoints}
+            personalPoints={personalPoints}
             personal={isPersonalMode}
             selectedId={isPersonalMode ? null : selectedId}
             placeId={!isPersonalMode && listTitle === 'place' ? results[0]?.id || null : null}
@@ -745,6 +817,30 @@ export const GlobeExplorer = () => {
             <span>{t('mapExplorer.searchHere')}</span>
           </button>
         ) : null}
+        {focusedClock && clockPlaceLabel ? (
+          <div
+            className="explorer-stage-clock explorer-glass"
+            data-globe-local-clock
+            data-phase={focusedClock.phase}
+            aria-label={`${t('mapExplorer.localTimeLabel')}: ${clockPlaceLabel}, ${focusedClock.approximate ? '~' : ''}${focusedClock.time}, ${t(`mapExplorer.phase.${focusedClock.phase}`)}`}
+          >
+            <i className="explorer-clock-dot" aria-hidden="true" />
+            <strong>{focusedClock.approximate ? `~${focusedClock.time}` : focusedClock.time}</strong>
+            <span className="explorer-clock-meta">{clockPlaceLabel} · {t(`mapExplorer.phase.${focusedClock.phase}`)}</span>
+          </div>
+        ) : null}
+        {!isPersonalMode && points && points.length > 1 ? (
+          <button
+            className="explorer-surprise explorer-glass"
+            type="button"
+            data-globe-surprise
+            aria-label={t('mapExplorer.surpriseAria')}
+            onClick={handleSurprise}
+          >
+            <Icon name="spark" />
+            <span>{t('mapExplorer.surprise')}</span>
+          </button>
+        ) : null}
       </div>
 
       <section
@@ -785,7 +881,7 @@ export const GlobeExplorer = () => {
                 <StationArtwork station={selectedStation} size="sm" className="source-preview-art" />
                 <span>
                   <small>
-                    {[pointLocation(selectedPoint), formatCountryLabel(selectedPoint.country)].filter(Boolean).join(' · ')}
+                    {[pointLocation(selectedPoint), formatCountryLabel(selectedPoint.country), selectedClock ? `${selectedClock.approximate ? '~' : ''}${selectedClock.time}` : ''].filter(Boolean).join(' · ')}
                     {selectedPlaying
                       ? ` · ${t('mapExplorer.listening')}`
                       : selectedConnecting
