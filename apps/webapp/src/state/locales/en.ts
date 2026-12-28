@@ -67,6 +67,13 @@ export const enDictionary = {
   },
   // Calm Globe (A4 «Journal»): sources on a map, finds stay in the player.
   mapExplorer: {
+    modeSwitchLabel: 'Globe view', stationsMode: 'Stations', personalMode: 'My finds', personalKicker: 'PERSONAL ATLAS',
+    personalEmptyTitle: 'Your atlas is waiting',
+    personalEmptyCopy: 'Save a song in the player. Here you will see where its broadcast came from.',
+    personalPlaceUnknown: 'Place not in catalogue', personalShowOnMap: 'Find {name} on the map',
+    personalOpen: 'Find track', personalOpenWith: 'Open in {service}', personalAll: '← All my finds',
+    personalCountries: 'Countries in your finds', personalFilterEmpty: 'No saved tracks from this place yet.',
+    personalExpand: 'Expand', personalCollapse: 'Collapse', personalAllShort: 'All', personalMapAction: 'On map',
     thisPlace: 'Stations at this place', allGenres: 'All genres',
     byCity: 'city-level location',
     title: 'Stations on the map', loading: 'Loading stations…', loadError: 'Could not load the map and stations.',

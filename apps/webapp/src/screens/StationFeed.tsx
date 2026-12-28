@@ -48,6 +48,7 @@ import type { FeedBrowseVisit } from '../state/radio/types';
 import type { StationLite } from '../types';
 import type { VisualizerFrame } from '../lib/useAudioPlayer';
 import './stationFeed.css';
+import './feedSleeve.css';
 
 // Phase 2 — the vertical, one-station-per-screen "tik-tok" discovery feed. The
 // card you settle on autoplays (a DELIBERATE swipe = a play request, so it never

@@ -67,6 +67,13 @@ export const ruDictionary = {
   },
   // Calm Globe (A4 «Журнал»): sources on a map, finds stay in the player.
   mapExplorer: {
+    modeSwitchLabel: 'Режим глобуса', stationsMode: 'Станции', personalMode: 'Мои находки', personalKicker: 'ЛИЧНЫЙ АТЛАС',
+    personalEmptyTitle: 'Атлас ждёт первую находку',
+    personalEmptyCopy: 'Сохрани песню в плеере. Здесь увидишь, откуда звучал эфир.',
+    personalPlaceUnknown: 'Место не указано в каталоге', personalShowOnMap: 'Найти на карте: {name}',
+    personalOpen: 'Найти трек', personalOpenWith: 'Открыть в {service}', personalAll: '← Все мои находки',
+    personalCountries: 'Страны из твоих находок', personalFilterEmpty: 'Здесь пока нет сохранённых треков.',
+    personalExpand: 'Развернуть', personalCollapse: 'Свернуть', personalAllShort: 'Все', personalMapAction: 'На карте',
     thisPlace: 'Эфиры в этом месте', allGenres: 'Все жанры',
     byCity: 'по городу',
     title: 'Эфиры на карте', loading: 'Загружаем станции…', loadError: 'Не удалось загрузить карту и станции.',

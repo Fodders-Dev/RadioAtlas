@@ -14,6 +14,7 @@ export type ExplorerFlight = { center: LatLon; zoom: number; key: number };
 
 type ExplorerMapProps = {
   points: ExplorerPoint[];
+  personal?: boolean;
   selectedId: string | null;
   placeId: string | null;
   activeId: string | null;
@@ -33,6 +34,10 @@ export type ExplorerMapHandle = {
   zoom: () => number;
   zoomBy: (delta: number) => void;
 };
+
+export const EXPLORER_WORLD: LatLon = { lat: 25, lon: 0 };
+export const EXPLORER_WORLD_ZOOM = 0.8;
+export const EXPLORER_COUNTRY_ZOOM = 3.1;
 
 const SATELLITE_TILE_URL =
   import.meta.env.VITE_GLOBE_SATELLITE_TILE_URL ||
@@ -71,7 +76,34 @@ const borders = () => {
 
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-const buildStyle = (points: ExplorerPoint[]): maplibregl.StyleSpecification => ({
+// At world scale, size the globe to the map field. Retain the familiar phone
+// view when it fits; short stages still get the largest safe sphere.
+const worldZoomForSize = (width: number, height: number) => {
+  const diameter = Math.max(1, Math.min(width, height)) * 0.82;
+  const fittedZoom = Math.log2((diameter * Math.PI) / 512);
+  const phoneCeiling = width <= 430 ? EXPLORER_WORLD_ZOOM : 2.6;
+  return Math.max(0, Math.min(phoneCeiling, fittedZoom));
+};
+
+const NORMAL_GLOW_RADIUS: maplibregl.ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 0, 3, 5, 5, 10, 8];
+const NORMAL_DOT_RADIUS: maplibregl.ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 0, 0.9, 3, 1.35, 6, 2.2, 10, 3.5];
+const NORMAL_DOT_COLOR = genreColorExpression() as maplibregl.ExpressionSpecification;
+const PERSONAL_GLOW_RADIUS = 10;
+const PERSONAL_DOT_RADIUS = 5.5;
+const PERSONAL_DOT_COLOR = '#f5dfbd';
+const PERSONAL_STROKE_COLOR = '#a5452b';
+
+const setPersonalPointStyle = (map: maplibregl.Map, personal: boolean) => {
+  map.setPaintProperty('dots-glow', 'circle-radius', personal ? PERSONAL_GLOW_RADIUS : NORMAL_GLOW_RADIUS);
+  map.setPaintProperty('dots-glow', 'circle-color', personal ? PERSONAL_STROKE_COLOR : '#0d221c');
+  map.setPaintProperty('dots-glow', 'circle-opacity', personal ? 0.42 : 0.6);
+  map.setPaintProperty('dots', 'circle-radius', personal ? PERSONAL_DOT_RADIUS : NORMAL_DOT_RADIUS);
+  map.setPaintProperty('dots', 'circle-color', personal ? PERSONAL_DOT_COLOR : NORMAL_DOT_COLOR);
+  map.setPaintProperty('dots', 'circle-stroke-color', personal ? PERSONAL_STROKE_COLOR : '#ffffff');
+  map.setPaintProperty('dots', 'circle-stroke-width', personal ? 1.5 : 0.35);
+};
+
+const buildStyle = (points: ExplorerPoint[], personal = false): maplibregl.StyleSpecification => ({
   version: 8,
   projection: { type: 'globe' },
   glyphs: 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf',
@@ -108,16 +140,16 @@ const buildStyle = (points: ExplorerPoint[]): maplibregl.StyleSpecification => (
     {
       id: 'dots-glow', type: 'circle', source: 'stations',
       paint: {
-        'circle-radius': ['interpolate', ['linear'], ['zoom'], 0, 3, 5, 5, 10, 8],
-        'circle-color': '#0d221c', 'circle-opacity': 0.6, 'circle-blur': 0.65
+        'circle-radius': personal ? PERSONAL_GLOW_RADIUS : NORMAL_GLOW_RADIUS,
+        'circle-color': personal ? PERSONAL_STROKE_COLOR : '#0d221c', 'circle-opacity': personal ? 0.42 : 0.6, 'circle-blur': 0.65
       }
     },
     {
       id: 'dots', type: 'circle', source: 'stations',
       paint: {
-        'circle-radius': ['interpolate', ['linear'], ['zoom'], 0, 0.9, 3, 1.35, 6, 2.2, 10, 3.5],
-        'circle-color': genreColorExpression() as maplibregl.ExpressionSpecification,
-        'circle-stroke-color': '#ffffff', 'circle-stroke-width': 0.35
+        'circle-radius': personal ? PERSONAL_DOT_RADIUS : NORMAL_DOT_RADIUS,
+        'circle-color': personal ? PERSONAL_DOT_COLOR : NORMAL_DOT_COLOR,
+        'circle-stroke-color': personal ? PERSONAL_STROKE_COLOR : '#ffffff', 'circle-stroke-width': personal ? 1.5 : 0.35
       }
     },
     {
@@ -153,6 +185,7 @@ const buildStyle = (points: ExplorerPoint[]): maplibregl.StyleSpecification => (
 
 export const ExplorerMap = ({
   points,
+  personal = false,
   selectedId,
   placeId,
   activeId,
@@ -170,6 +203,7 @@ export const ExplorerMap = ({
   const pointsRef = useRef(points);
   const callbacksRef = useRef({ onReady, onPick, onGroup, onUserMove, onError });
   const userMovedRef = useRef(false);
+  const worldViewRef = useRef(false);
   const flightKeyRef = useRef<number | null>(null);
   useEffect(() => {
     callbacksRef.current = { onReady, onPick, onGroup, onUserMove, onError };
@@ -180,11 +214,12 @@ export const ExplorerMap = ({
     const host = hostRef.current;
     if (!host || mapRef.current) return;
     let disposed = false;
+    worldViewRef.current = false;
     const map = new maplibregl.Map({
       container: host,
-      style: buildStyle(pointsRef.current),
-      center: [0, 25],
-      zoom: 0.8,
+      style: buildStyle(pointsRef.current, personal),
+      center: [EXPLORER_WORLD.lon, EXPLORER_WORLD.lat],
+      zoom: EXPLORER_WORLD_ZOOM,
       attributionControl: { compact: true },
       dragRotate: false,
       pitchWithRotate: false,
@@ -213,7 +248,8 @@ export const ExplorerMap = ({
         zoom: () => map.getZoom(),
         zoomBy: (delta) => {
           userMovedRef.current = true;
-          map.easeTo({ zoom: Math.max(0.6, Math.min(15, map.getZoom() + delta)), duration: reduceMotion() ? 0 : 320 });
+          worldViewRef.current = false;
+          map.easeTo({ zoom: Math.max(map.getMinZoom(), Math.min(15, map.getZoom() + delta)), duration: reduceMotion() ? 0 : 320 });
         }
       };
     }
@@ -223,10 +259,13 @@ export const ExplorerMap = ({
     host.dataset.camera = 'idle';
     host.dataset.moves = '0';
     let moves = 0;
+    let cameraAnimating = false;
     map.on('movestart', () => {
+      cameraAnimating = true;
       host.dataset.camera = 'moving';
     });
     map.on('moveend', () => {
+      cameraAnimating = false;
       moves += 1;
       host.dataset.moves = String(moves);
       host.dataset.camera = 'idle';
@@ -241,9 +280,13 @@ export const ExplorerMap = ({
     });
     map.on('dragstart', () => {
       userMovedRef.current = true;
+      worldViewRef.current = false;
     });
     map.on('zoomstart', (event) => {
-      if ((event as { originalEvent?: unknown }).originalEvent) userMovedRef.current = true;
+      if ((event as { originalEvent?: unknown }).originalEvent) {
+        userMovedRef.current = true;
+        worldViewRef.current = false;
+      }
     });
     map.on('moveend', () => {
       if (!readyRef.current || disposed || !userMovedRef.current) return;
@@ -329,8 +372,18 @@ export const ExplorerMap = ({
         resizePending = true;
         return;
       }
+      // MapLibre resize() stops an ease. Let a requested world flight land,
+      // then resize and fit its final stage instead of cancelling the turn.
+      if (cameraAnimating) {
+        resizePending = true;
+        return;
+      }
       resizePending = false;
       map.resize();
+      if (worldViewRef.current) {
+        map.setZoom(Math.max(map.getMinZoom(), worldZoomForSize(host.clientWidth, host.clientHeight)));
+        host.dataset.zoom = map.getZoom().toFixed(2);
+      }
       map.triggerRepaint();
     };
     const observer = new ResizeObserver(() => {
@@ -342,6 +395,9 @@ export const ExplorerMap = ({
       }, 80);
     });
     observer.observe(host);
+    map.on('moveend', () => {
+      if (resizePending) requestAnimationFrame(settleResize);
+    });
     const onPointerDown = () => {
       pointerDown = true;
     };
@@ -392,6 +448,12 @@ export const ExplorerMap = ({
 
   useEffect(() => {
     syncWhenReady((map) => {
+      setPersonalPointStyle(map, personal);
+    });
+  }, [personal]);
+
+  useEffect(() => {
+    syncWhenReady((map) => {
       const point = selectedId ? points.find((p) => p.id === selectedId) : null;
       (map.getSource('selected') as GeoJSONSource).setData(point ? toCollection([point]) : EMPTY);
     });
@@ -416,7 +478,17 @@ export const ExplorerMap = ({
     flightKeyRef.current = flight.key;
     syncWhenReady((map) => {
       userMovedRef.current = false;
-      map.easeTo({ center: [flight.center.lon, flight.center.lat], zoom: flight.zoom, duration: reduceMotion() ? 0 : 650 });
+      const isWorld = flight.center.lat === EXPLORER_WORLD.lat && flight.center.lon === EXPLORER_WORLD.lon && flight.zoom === EXPLORER_WORLD_ZOOM;
+      const isCountry = flight.zoom === EXPLORER_COUNTRY_ZOOM;
+      worldViewRef.current = isWorld;
+      const width = hostRef.current?.clientWidth ?? 0;
+      const height = hostRef.current?.clientHeight ?? 0;
+      const zoom = isWorld
+        ? Math.max(map.getMinZoom(), worldZoomForSize(width, height))
+        : isCountry && window.matchMedia('(min-width: 1200px)').matches
+          ? Math.min(2.5, worldZoomForSize(width, height) + 0.55)
+          : flight.zoom;
+      map.easeTo({ center: [flight.center.lon, flight.center.lat], zoom, duration: reduceMotion() ? 0 : 650 });
     });
   }, [flight]);
 

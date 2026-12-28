@@ -173,7 +173,6 @@
 @media (min-width: 900px) {
   /* No bar under the section: a small peek of the next card is enough, the
      story sits lower and the swipe hint keeps clear of the Play capsule. */
-  .station-feed-overlay[data-feed-player='true'] { --feed-peek-h: 22px; }
   .station-feed-overlay[data-feed-player='true'] .calm-swipe-hint { bottom: 10px; left: 40px; right: 100px; }
 }
 

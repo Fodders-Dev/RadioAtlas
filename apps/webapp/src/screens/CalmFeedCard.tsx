@@ -4,15 +4,16 @@ import type { VisualizerFrame } from '../lib/useAudioPlayer';
 import { useLocale } from '../state/LocaleContext';
 import { localizedCountry } from '../lib/countryName';
 import { formatLocalizedStationTags } from '../lib/musicShowcaseFilter';
-import { normalizeStationName, stationLocation } from '../lib/stationUtils';
+import { stationLocation } from '../lib/stationUtils';
+import { normalizeFeedStationTitle } from '../lib/feedStationTitle';
 import { stationGenreFamily, type GenreFamily } from '../lib/stationGenre';
 import { FeedWaveform } from '../components/FeedWaveform';
 import { LiraMark } from '../components/LiraMark';
 import './calmFeed.css';
 
-// One station, one slide — the A4 «Журнал» Feed. The warm scene remains a
-// bounded backdrop; place and station lead the card, with the live track and
-// playback grouped in the lower thumb zone.
+// One station, one slide — the collectible sleeve in the expanded Feed. The
+// station's real place and genre sit with its name; the live track and playback
+// stay grouped in the lower thumb zone.
 //
 // Nothing here is a demo: the word is the station's own genre family, the
 // edition is its real position in the deck, the track is the trusted title or
@@ -106,7 +107,7 @@ export const CalmFeedCard = ({
     else focused.blur();
   }, [active]);
 
-  const name = normalizeStationName(station.name);
+  const name = normalizeFeedStationTitle(station.name);
   const genres = formatLocalizedStationTags(station.tags, locale, 3, station.name).join(' · ');
   const country = localizedCountry(station, locale);
   const stateLabel = station.state?.trim() || '';
@@ -180,15 +181,18 @@ export const CalmFeedCard = ({
 
       <div ref={storyRef} className="calm-slide-story">
         <div className="calm-slide-heading">
-          <button type="button" className="calm-place-link" onClick={onOpenPlace} aria-label={`${labels.place}: ${country || name}`} data-feed-action="place" tabIndex={tab}>
+          <button type="button" className="calm-place-link" onClick={onOpenPlace} aria-label={`${labels.place}: ${place || country || name}`} data-feed-action="place" tabIndex={tab}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M3 12h18M12 3c-6 5-6 13 0 18 6-5 6-13 0-18" /></svg>
-            <span>{country || place || name}</span>
+            <span>{place || country || name}</span>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M14 7l5 5-5 5" /></svg>
           </button>
           <div className="calm-slide-identity">
             <span className="calm-feed-status calm-air-status" data-status={status}>{statusText}</span>
             <h1 className="station-feed-card-name">{name}</h1>
-            <p>{[genres, place].filter(Boolean).join(' · ') || labels.liveMusic}</p>
+            <p className="calm-slide-meta">
+              {genres ? <span className="calm-slide-genre">{genres}</span> : null}
+              {!genres ? <span>{labels.liveMusic}</span> : null}
+            </p>
           </div>
         </div>
         <div className="calm-feed-track calm-slide-track" data-feed-track={liveTrack ? 'live' : lastFind ? 'find' : 'none'}>

@@ -7,6 +7,7 @@ import { isAiAssistantEnabled } from '../lib/aiChat';
 import { resolveNowPlayingTrust } from '../lib/trackTrust';
 import { formatCountryLabel, normalizeStationName, stationLocation } from '../lib/stationUtils';
 import { stationGenreSlug } from '../lib/stationGenre';
+import { buildPersonalAtlas, personalAtlasPoints } from '../lib/personalAtlas';
 import { GENRE_FAMILIES, type GenreFamily } from '../domain/contracts';
 import {
   countryCounts,
@@ -22,11 +23,20 @@ import {
   type LatLon,
   type PanelSize
 } from '../lib/globeExplorer';
-import { ExplorerMap, type ExplorerArea, type ExplorerFlight, type ExplorerMapHandle } from '../components/globe/ExplorerMap';
+import {
+  ExplorerMap,
+  EXPLORER_COUNTRY_ZOOM as COUNTRY_ZOOM,
+  EXPLORER_WORLD as WORLD,
+  EXPLORER_WORLD_ZOOM as WORLD_ZOOM,
+  type ExplorerArea,
+  type ExplorerFlight,
+  type ExplorerMapHandle
+} from '../components/globe/ExplorerMap';
 import { StationArtwork } from '../components/StationArtwork';
 import { CalmCountryPicker } from './CalmCountryPicker';
 import { CalmBrowseSheet } from './CalmBrowseSheet';
 import { CalmSourceSheet } from './CalmSourceSheet';
+import { PersonalAtlas } from './PersonalAtlas';
 import type { ShelfSnapshot } from './CalmCatalogShelf';
 import './globeExplorer.css';
 
@@ -35,9 +45,6 @@ import './globeExplorer.css';
 // map, selecting a source, saving it or asking Лира never changes what is on
 // air: playback starts only from an explicit Play.
 
-const WORLD: LatLon = { lat: 25, lon: 0 };
-const WORLD_ZOOM = 0.8;
-const COUNTRY_ZOOM = 3.1;
 const STATION_ZOOM = 6.1;
 const PAGE = 20;
 
@@ -103,7 +110,7 @@ const stubStation = (point: ExplorerPoint): StationLite => ({
 
 export const GlobeExplorer = () => {
   const { t, locale } = useLocale();
-  const { fetchPoints, fetchStationById, summary } = useCatalog();
+  const { fetchPoints, fetchStationById, getStationById, summary } = useCatalog();
   const { favorites, recent, isFavorite, toggleFavorite, trackHistory } = useLibrary();
   const { player, playStation, nowPlaying, nowPlayingStatus, copyTrack } = usePlayback();
   const {
@@ -123,6 +130,7 @@ export const GlobeExplorer = () => {
   // invents a position for them, so the LIST carries them instead (a sparse
   // country like Mongolia has nine stations and not one located).
   const [unlocated, setUnlocated] = useState<Map<string, number>>(() => new Map());
+  const [unlocatedCountryById, setUnlocatedCountryById] = useState<Map<string, string>>(() => new Map());
   const [countrySheet, setCountrySheet] = useState(false);
   const [source, setSource] = useState<StationLite | null>(null);
   const shelves = useRef(new Map<string, ShelfSnapshot>());
@@ -139,6 +147,8 @@ export const GlobeExplorer = () => {
   const [query, setQuery] = useState(restored.current?.query || '');
   const [limit, setLimit] = useState(restored.current?.limit ?? PAGE);
   const [selectedId, setSelectedId] = useState<string | null>(restored.current?.selectedId || null);
+  const [isPersonalMode, setIsPersonalMode] = useState(false);
+  const stationSelectionBeforeAtlas = useRef<string | null>(null);
   const [panelSize, setPanelSize] = useState<PanelSize>(restored.current?.panelSize || 'normal');
   // Geography stays visible across country boundaries; filters are explicit.
   const [genre, setGenre] = useState<GenreFilter>(restored.current?.genre || null);
@@ -177,11 +187,14 @@ export const GlobeExplorer = () => {
         const located = finitePoints(response.items);
         const placed = new Set(located.map((point) => point.id));
         const rest = new Map<string, number>();
+        const countryById = new Map<string, string>();
         for (const item of response.items) {
           if (placed.has(item.id) || !item.country) continue;
           rest.set(item.country, (rest.get(item.country) || 0) + 1);
+          countryById.set(item.id, item.country);
         }
         setUnlocated(rest);
+        setUnlocatedCountryById(countryById);
         setPoints(located);
       })
       .catch(() => {
@@ -195,6 +208,19 @@ export const GlobeExplorer = () => {
   const counts = useMemo(() => (points ? countryCounts(points) : []), [points]);
   const countries = useMemo(() => counts.map(([name]) => name), [counts]);
   const pointsById = useMemo(() => new Map((points || []).map((point) => [point.id, point])), [points]);
+  const personalEntries = useMemo(() => {
+    const cached = new Map<string, StationLite>();
+    for (const find of trackHistory) {
+      const station = stationsRef.current.get(find.stationId) || getStationById(find.stationId);
+      if (station) cached.set(find.stationId, station);
+    }
+    return buildPersonalAtlas(trackHistory, pointsById, cached, unlocatedCountryById);
+  }, [trackHistory, pointsById, getStationById, unlocatedCountryById]);
+  const personalPoints = useMemo(() => personalAtlasPoints(personalEntries), [personalEntries]);
+  const [personalPlaceIds, setPersonalPlaceIds] = useState<string[] | null>(null);
+  const [personalCountry, setPersonalCountry] = useState<string | null>(null);
+  const cameraBeforeAtlas = useRef<Visit['camera']>(null);
+  const panelBeforeAtlas = useRef<PanelSize | null>(null);
 
   const fly = useCallback((center: LatLon, zoom: number) => {
     cameraRef.current = { center: { lat: center.lat, lon: center.lon }, zoom };
@@ -254,7 +280,7 @@ export const GlobeExplorer = () => {
   // Feed restores the camera; a cold open picks the station on air, then the
   // listener's own history, then the largest located country. Nothing plays.
   useEffect(() => {
-    if (!mapReady || !points || flownRef.current) return;
+    if (!mapReady || !points || isPersonalMode || flownRef.current) return;
     flownRef.current = true;
     const hasCountry = (name?: string | null) => Boolean(name && points.some((point) => point.country === name));
     const requestedStation = globeFocusStationId;
@@ -295,6 +321,7 @@ export const GlobeExplorer = () => {
     fly(countryTarget(points, fallback), COUNTRY_ZOOM);
   }, [
     mapReady,
+    isPersonalMode,
     points,
     pointsById,
     counts,
@@ -325,14 +352,14 @@ export const GlobeExplorer = () => {
         query,
         limit,
         scrollTop: scrollTopRef.current,
-        selectedId,
-        panelSize,
+        selectedId: isPersonalMode ? (stationSelectionBeforeAtlas.current || selectedId) : selectedId,
+        panelSize: isPersonalMode ? (panelBeforeAtlas.current || panelSize) : panelSize,
         genre,
         moved,
-        camera: cameraRef.current
+        camera: isPersonalMode ? cameraBeforeAtlas.current : cameraRef.current
       };
     },
-    [country, scope, areaIds, listTitle, query, limit, selectedId, panelSize, genre, moved]
+    [country, scope, areaIds, listTitle, query, limit, selectedId, panelSize, genre, moved, isPersonalMode]
   );
 
   const personalIds = useMemo(() => [...favorites, ...recent].map((station) => station.stationuuid), [favorites, recent]);
@@ -360,7 +387,8 @@ export const GlobeExplorer = () => {
   const results = useMemo(() => filterPoints(basePoints, query, formatCountryLabel).filter(point => matchesGenre(point, genre)), [basePoints, query, genre]);
   // A country focuses the camera and list; neighbours remain on the map.
   const genrePoints = useMemo(() => (points || []).filter(point => matchesGenre(point, genre)), [points, genre]);
-  const mapPoints = query.trim() ? results : genrePoints;
+  const personalMapPoints = personalCountry ? personalPoints.filter((point) => point.country === personalCountry) : personalPoints;
+  const mapPoints = isPersonalMode ? personalMapPoints : query.trim() ? results : genrePoints;
   const chooseGenre = (next: typeof genre) => {
     setGenre(next); setSelectedId(null); setLimit(PAGE); resetListPosition();
   };
@@ -458,12 +486,59 @@ export const GlobeExplorer = () => {
 
   const onUserMove = (area: ExplorerArea) => {
     cameraRef.current = { center: area.center, zoom: area.zoom };
-    setMoved(true);
+    if (!isPersonalMode) setMoved(true);
   };
 
   const backToList = () => {
     setSelectedId(null);
     setPanelSize('normal');
+  };
+
+  const setAtlasMode = (next: boolean) => {
+    if (next === isPersonalMode) return;
+    if (next) {
+      stationSelectionBeforeAtlas.current = selectedId;
+      panelBeforeAtlas.current = panelSize;
+      cameraBeforeAtlas.current = cameraRef.current ? { center: { ...cameraRef.current.center }, zoom: cameraRef.current.zoom } : null;
+      setSelectedId(null);
+      setPanelSize('normal');
+      setIsPersonalMode(true);
+      setPersonalPlaceIds(null);
+      setPersonalCountry(null);
+      fly(WORLD, WORLD_ZOOM);
+      return;
+    }
+    setIsPersonalMode(false);
+    const previous = stationSelectionBeforeAtlas.current;
+    stationSelectionBeforeAtlas.current = null;
+    if (previous && pointsById.has(previous)) setSelectedId(previous);
+    const previousCamera = cameraBeforeAtlas.current;
+    cameraBeforeAtlas.current = null;
+    if (previousCamera) fly(previousCamera.center, previousCamera.zoom);
+    const previousPanel = panelBeforeAtlas.current;
+    panelBeforeAtlas.current = null;
+    if (previousPanel) setPanelSize(previousPanel);
+  };
+
+  const focusPersonalFind = (id: string) => {
+    const anchor = pointsById.get(id);
+    if (!anchor) return;
+    const ids = personalPoints.filter((point) => point.lat === anchor.lat && point.lon === anchor.lon).map((point) => point.id);
+    setPersonalCountry(null);
+    setPersonalPlaceIds(ids);
+    fly(anchor, Math.max(mapHandle.current?.zoom() ?? 0, STATION_ZOOM));
+  };
+
+  const filterPersonalCountry = (name: string | null) => {
+    setPersonalPlaceIds(null);
+    setPersonalCountry(name);
+    if (name && personalPoints.some((point) => point.country === name)) fly(countryTarget(personalPoints, name), COUNTRY_ZOOM);
+    else fly(WORLD, WORLD_ZOOM);
+  };
+  const resetPersonalFocus = () => {
+    setPersonalPlaceIds(null);
+    setPersonalCountry(null);
+    fly(WORLD, WORLD_ZOOM);
   };
 
   const openSearch = () => {
@@ -525,7 +600,7 @@ export const GlobeExplorer = () => {
       list.scrollTop = Math.min(scrollTopRef.current, maxScroll);
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [listReady, results.length, limit, selectedId, country, scope, areaIds, query, genre]);
+  }, [listReady, results.length, limit, selectedId, country, scope, areaIds, query, genre, isPersonalMode]);
   const expanded = panelSize === 'expanded';
   const collapsed = panelSize === 'collapsed';
   const title =
@@ -586,6 +661,7 @@ export const GlobeExplorer = () => {
       data-panel={panelSize}
       data-selection={selectedId ? 'station' : 'list'}
       data-scope={scope}
+      data-personal-mode={isPersonalMode ? 'true' : 'false'}
       data-ready={listReady ? 'true' : 'false'}
     >
       {countryPicker && (
@@ -617,20 +693,21 @@ export const GlobeExplorer = () => {
         ) : (
           <ExplorerMap
             points={mapPoints}
-            selectedId={selectedId}
-            placeId={listTitle === 'place' ? results[0]?.id || null : null}
-            activeId={activeId}
+            personal={isPersonalMode}
+            selectedId={isPersonalMode ? null : selectedId}
+            placeId={!isPersonalMode && listTitle === 'place' ? results[0]?.id || null : null}
+            activeId={isPersonalMode ? null : activeId}
             flight={flight}
             handleRef={mapHandle}
             onReady={() => setMapReady(true)}
-            onPick={(id) => { openPlace(id); select(id, false); }}
-            onGroup={(ids) => openPlace(ids[0])}
+            onPick={(id) => { if (isPersonalMode) focusPersonalFind(id); else { openPlace(id); select(id, false); } }}
+            onGroup={(ids) => { if (isPersonalMode) focusPersonalFind(ids[0]); else openPlace(ids[0]); }}
             onUserMove={onUserMove}
             onError={() => notify(t('mapExplorer.groupFailed'))}
           />
         )}
         <div className="explorer-vignette" aria-hidden="true" />
-        <header className="explorer-map-heading">
+        {!isPersonalMode ? <header className="explorer-map-heading">
           <button className="explorer-country-switch" type="button" onClick={() => setCountryPicker(true)} disabled={!points}>
             <Icon name="globe" />
             <span>{switchLabel}</span>
@@ -640,8 +717,8 @@ export const GlobeExplorer = () => {
             <Icon name="globe" />
             <span>{t('mapExplorer.world')}</span>
           </button>
-        </header>
-        <div className="explorer-legend" role="group" aria-label={t('mapExplorer.legendLabel')} data-explorer-legend>
+        </header> : null}
+        {!isPersonalMode ? <div className="explorer-legend" role="group" aria-label={t('mapExplorer.legendLabel')} data-explorer-legend>
           <button className="explorer-legend-item" aria-pressed={!genre} onClick={() => chooseGenre(null)}>{t('mapExplorer.allGenres')}</button>
           {GENRE_FAMILIES.map((family) => (
             <button className="explorer-legend-item" type="button" aria-pressed={genre === family} key={family} onClick={() => chooseGenre(genre === family ? null : family)}>
@@ -653,7 +730,7 @@ export const GlobeExplorer = () => {
             <i style={{ background: pointColor(undefined) }} aria-hidden="true" />
             {t('mapExplorer.families.unknown')}
           </button>
-        </div>
+        </div> : null}
         <div className="explorer-zoom">
           <button className="explorer-icon" type="button" aria-label={t('mapExplorer.zoomIn')} onClick={() => mapHandle.current?.zoomBy(0.8)}>
             +
@@ -662,7 +739,7 @@ export const GlobeExplorer = () => {
             −
           </button>
         </div>
-        {moved && points ? (
+        {!isPersonalMode && moved && points ? (
           <button className="explorer-search-here" type="button" onClick={searchHere} data-search-here>
             <Icon name="search" />
             <span>{t('mapExplorer.searchHere')}</span>
@@ -681,6 +758,19 @@ export const GlobeExplorer = () => {
         }}
         onClickCapture={onPanelClickCapture}
       >
+        <div className="explorer-mode-switch" role="group" aria-label={t('mapExplorer.modeSwitchLabel')}>
+          <button className="explorer-mode-option" type="button" data-atlas-mode="stations" aria-pressed={!isPersonalMode} onClick={() => setAtlasMode(false)}>
+            {t('mapExplorer.stationsMode')}
+          </button>
+          <button className="explorer-mode-option" type="button" data-atlas-mode="personal" aria-pressed={isPersonalMode} onClick={() => setAtlasMode(true)}>
+            {t('mapExplorer.personalMode')} <span>{trackHistory.length}</span>
+          </button>
+          {isPersonalMode ? (
+            <button className="explorer-mode-toggle" type="button" data-panel-toggle aria-expanded={expanded} aria-label={expanded ? t('mapExplorer.personalCollapse') : t('mapExplorer.personalExpand')} title={expanded ? t('mapExplorer.personalCollapse') : t('mapExplorer.personalExpand')} onClick={() => setPanelSize(panelSize === 'expanded' ? 'normal' : 'expanded')}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d={expanded ? 'm6 14 6-6 6 6' : 'm6 10 6 6 6-6'} /></svg>
+            </button>
+          ) : null}
+        </div>
         {selectedStation && selectedPoint ? (
           <div className="explorer-selection" aria-live="polite" data-selected-station={selectedPoint.id}>
             <div className="source-preview">
@@ -793,7 +883,19 @@ export const GlobeExplorer = () => {
           </div>
         ) : (
           <div className="explorer-list-mode">
-            {panelHeader}
+            {!isPersonalMode ? panelHeader : null}
+            {isPersonalMode ? (
+              <PersonalAtlas
+                entries={personalEntries}
+                onFocus={focusPersonalFind}
+                placeIds={personalPlaceIds}
+                onAllFinds={resetPersonalFocus}
+                countryFilter={personalCountry}
+                onCountry={filterPersonalCountry}
+              />
+            ) : null}
+            {!isPersonalMode ? (
+            <>
             {expanded ? (
               <label className="explorer-search-field">
                 <Icon name="search" />
@@ -914,6 +1016,8 @@ export const GlobeExplorer = () => {
                 </button>
               ) : null}
             </div>
+            </>
+            ) : null}
           </div>
         )}
       </section>

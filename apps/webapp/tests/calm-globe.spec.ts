@@ -87,7 +87,16 @@ test('calm globe: country list, selection, explicit play, heart and find', async
   await expect(page.locator('[data-result-count]')).toHaveText('4 эфира');
   await expect(page.locator('.explorer-row')).toHaveCount(4);
   expect(await audioSrc(page)).toBeNull();
-  expect(await panelHeight(page)).toBe(192);
+  expect(await panelHeight(page)).toBe(256);
+  const firstTwoRowsFit = await page.evaluate(() => {
+    const list = document.querySelector('.explorer-results')?.getBoundingClientRect();
+    const rows = [...document.querySelectorAll<HTMLElement>('.explorer-row')].slice(0, 2);
+    return Boolean(list && rows.length === 2 && rows.every((row) => {
+      const bounds = row.getBoundingClientRect();
+      return bounds.top >= list.top && bounds.bottom <= list.bottom;
+    }));
+  });
+  expect(firstTwoRowsFit, 'two full station rows must fit before the list scrolls').toBe(true);
   await assertTargets(page);
 
   // Name → the compact card (140px), the map keeps the deck clear, still silent.
@@ -183,7 +192,7 @@ test('calm globe: country list, selection, explicit play, heart and find', async
   // tolerance — otherwise the gesture lands as a CLICK on the dot under the
   // cursor, the card opens and the list title is gone (seen on CI once).
   const canvas = page.locator('.explorer-map canvas');
-  await expect.poll(() => panelHeight(page)).toBe(192);
+  await expect.poll(() => panelHeight(page)).toBe(256);
   await expect.poll(() => canvas.evaluate(el => el.clientHeight === el.closest<HTMLElement>('.explorer-map')!.clientHeight)).toBe(true);
   const map = (await canvas.boundingBox())!;
   await page.mouse.move(map.x + map.width / 2, map.y + map.height / 2);
