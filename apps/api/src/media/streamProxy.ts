@@ -278,6 +278,7 @@ export type WarmStreamEntry = {
   acceptRanges: string | null;
   sourceStream: Readable;
   bufferStream: PassThrough;
+  abort?: () => void;
 };
 
 export type WarmPoolTimers = {
@@ -296,7 +297,10 @@ const defaultWarmTimers: WarmPoolTimers = {
 
 export const WARM_STREAM_HIGH_WATER_MARK = 160 * 1024;
 export const WARM_STREAM_TTL_MS = 10_000;
-export const WARM_STREAM_MAX_ENTRIES = 3;
+export const WARM_STREAM_MAX_ENTRIES = 16;
+
+const isInitialOpenRange = (range: string | null): boolean =>
+  !range || /^bytes=0-\s*$/i.test(range.trim());
 
 export const createWarmStreamPool = ({
   maxEntries = WARM_STREAM_MAX_ENTRIES,
@@ -324,6 +328,7 @@ export const createWarmStreamPool = ({
       map.delete(key);
     }
     if (destroyStreams) {
+      stored.entry.abort?.();
       stored.entry.sourceStream.destroy();
       stored.entry.bufferStream.destroy();
     }
@@ -387,6 +392,7 @@ export const createWarmStreamPool = ({
     if (!stored) return null;
     destroyStored(key, stored, false);
     if (isEntryUnusable(stored.entry)) {
+      stored.entry.abort?.();
       stored.entry.sourceStream.destroy();
       stored.entry.bufferStream.destroy();
       return null;
@@ -629,9 +635,10 @@ export const createStreamHandler = (options: MediaRouteOptions, dependencies: St
     }
 
     const range = typeof req.headers.range === 'string' ? req.headers.range : null;
-    const isPrewarm = !range && req.query.prewarm === '1';
+    const initialOpen = isInitialOpenRange(range);
+    const isPrewarm = initialOpen && req.query.prewarm === '1';
     const streamKey = parsed.target.toString();
-    const manifestKey = !range && isManifestRequest(parsed.target) ? streamKey : null;
+    const manifestKey = initialOpen && isManifestRequest(parsed.target) ? streamKey : null;
     const cachedManifest = manifestKey ? guard.getCached(manifestKey) : null;
 
     if (isPrewarm) {
@@ -669,7 +676,8 @@ export const createStreamHandler = (options: MediaRouteOptions, dependencies: St
                 contentRange: result.contentRange,
                 acceptRanges: result.acceptRanges,
                 sourceStream,
-                bufferStream
+                bufferStream,
+                abort: () => prewarmAbort.abort(new Error('warm stream disposed'))
               });
             }
             return result;
@@ -716,7 +724,7 @@ export const createStreamHandler = (options: MediaRouteOptions, dependencies: St
 
     if (res.destroyed) return;
 
-    if (!range) {
+    if (initialOpen) {
       let warm = warmPool.take(streamKey);
       if (!warm) {
         const pendingPrewarm = inFlightPrewarms.get(streamKey);

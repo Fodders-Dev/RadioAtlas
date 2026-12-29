@@ -11464,9 +11464,34 @@ button.player-dock-status-pill:active {
 :root[data-glass='lite'][data-glass='lite'][data-glass='lite'][data-glass='lite'][data-glass='lite'] .home-action-btn::after,
 :root[data-glass='lite'][data-glass='lite'][data-glass='lite'][data-glass='lite'][data-glass='lite'] .nav-utility-btn,
 :root[data-glass='lite'][data-glass='lite'][data-glass='lite'][data-glass='lite'][data-glass='lite'] .app-topbar-action,
-:root[data-glass='lite'][data-glass='lite'][data-glass='lite'][data-glass='lite'][data-glass='lite'] .station-artwork {
+:root[data-glass='lite'][data-glass='lite'][data-glass='lite'][data-glass='lite'][data-glass='lite'] .station-artwork,
+:root[data-glass='lite'][data-glass='lite'][data-glass='lite'][data-glass='lite'][data-glass='lite'] .calm-slide-icon,
+:root[data-glass='lite'][data-glass='lite'][data-glass='lite'][data-glass='lite'][data-glass='lite'] .calm-rail-button,
+:root[data-glass='lite'][data-glass='lite'][data-glass='lite'][data-glass='lite'][data-glass='lite'] .calm-place-link,
+:root[data-glass='lite'][data-glass='lite'][data-glass='lite'][data-glass='lite'][data-glass='lite'] .calm-slide-track,
+:root[data-glass='lite'][data-glass='lite'][data-glass='lite'][data-glass='lite'][data-glass='lite'] .calm-listen,
+:root[data-glass='lite'][data-glass='lite'][data-glass='lite'][data-glass='lite'][data-glass='lite'] .calm-queue-end,
+:root[data-glass='lite'][data-glass='lite'][data-glass='lite'][data-glass='lite'][data-glass='lite'] .explorer-panel,
+:root[data-glass='lite'][data-glass='lite'][data-glass='lite'][data-glass='lite'][data-glass='lite'] .explorer-country-switch,
+:root[data-glass='lite'][data-glass='lite'][data-glass='lite'][data-glass='lite'][data-glass='lite'] .explorer-world,
+:root[data-glass='lite'][data-glass='lite'][data-glass='lite'][data-glass='lite'][data-glass='lite'] .explorer-zoom .explorer-icon,
+:root[data-glass='lite'][data-glass='lite'][data-glass='lite'][data-glass='lite'][data-glass='lite'] .explorer-search-here,
+:root[data-glass='lite'][data-glass='lite'][data-glass='lite'][data-glass='lite'][data-glass='lite'] .explorer-surprise,
+:root[data-glass='lite'][data-glass='lite'][data-glass='lite'][data-glass='lite'][data-glass='lite'] .explorer-stage-clock {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
+}
+
+:root[data-glass='lite'][data-glass='lite'][data-glass='lite'][data-glass='lite'][data-glass='lite'] .calm-slide-icon,
+:root[data-glass='lite'][data-glass='lite'][data-glass='lite'][data-glass='lite'][data-glass='lite'] .calm-rail-button,
+:root[data-glass='lite'][data-glass='lite'][data-glass='lite'][data-glass='lite'][data-glass='lite'] .calm-place-link,
+:root[data-glass='lite'][data-glass='lite'][data-glass='lite'][data-glass='lite'][data-glass='lite'] .calm-listen,
+:root[data-glass='lite'][data-glass='lite'][data-glass='lite'][data-glass='lite'][data-glass='lite'] .calm-queue-end {
+  background-color: rgba(34, 24, 20, 0.9);
+}
+
+:root[data-glass='lite'][data-glass='lite'][data-glass='lite'][data-glass='lite'][data-glass='lite'] .calm-slide-track {
+  background: linear-gradient(130deg, rgba(40, 39, 36, 0.95), rgba(23, 27, 29, 0.96));
 }
 
 /* The play disc, on a station tile, over arbitrary photography. Bright lens

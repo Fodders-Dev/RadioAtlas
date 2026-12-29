@@ -29,14 +29,16 @@ export function CalmMiniPlayer({ onOpenFeedPlayer }: { onOpenFeedPlayer: (statio
     else playPrevious();
   }, visible);
 
+  const activeIndex = station ? queue.items.findIndex(item => item.stationuuid === station.stationuuid) : -1;
+  const nextQueued = activeIndex >= 0 ? queue.items[activeIndex + 1] : null;
+  const nextQueuedId = nextQueued?.stationuuid ?? '';
+
   useEffect(() => {
     if (!visible || !station || activeSection === 'home') return;
-    const activeIndex = queue.items.findIndex(item => item.stationuuid === station.stationuuid);
-    const nextQueued = activeIndex >= 0 ? queue.items[activeIndex + 1] : null;
     prewarmStation(nextQueued, {
       activePlayback: player.isPlaying || player.status === 'buffering'
     });
-  }, [activeSection, player.isPlaying, player.status, queue.items, station, visible]);
+  }, [activeSection, nextQueued, nextQueuedId, player.isPlaying, player.status, station, visible]);
 
   useEffect(() => {
     if (!visible || activeSection !== 'home' || typeof IntersectionObserver === 'undefined') {
@@ -154,6 +156,8 @@ export function CalmMiniPlayer({ onOpenFeedPlayer }: { onOpenFeedPlayer: (statio
         className="calm-icon calm-mini-next"
         data-dock-swipe-ignore
         aria-label={t('common.next')}
+        onPointerDown={() => prewarmStation(nextQueued, { activePlayback: true })}
+        onFocus={() => prewarmStation(nextQueued, { activePlayback: true })}
         onClick={() => {
           triggerHaptic('light');
           playNext();

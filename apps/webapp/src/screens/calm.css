@@ -5,7 +5,8 @@
 .app-shell-v2[data-calm='true'] {
   /* Paint the selected theme on the shell itself. Its legacy blue background
      otherwise covers the themed ::before after calm removes isolation. */
-  background: var(--theme-bg-image) center top / cover fixed;
+  background: var(--theme-bg-image) center top / cover no-repeat;
+  background-color: var(--bg);
   --calm-surface: color-mix(in srgb, var(--bg) 35%, transparent);
   --calm-solid: color-mix(in srgb, var(--bg) 96%, var(--text) 4%);
   --calm-edge: color-mix(in srgb, var(--text) 22%, transparent);
@@ -552,7 +553,7 @@
 :root .app-shell-v2[data-calm='true'][data-low-power='true'] { --calm-surface: color-mix(in srgb, var(--bg) 78%, transparent); }
 :root .app-shell-v2[data-calm='true'][data-low-power='true'] :is(.app-navigation-mobile, .app-navigation-mobile--with-chat) { background-color: color-mix(in srgb, var(--calm-solid) 92%, transparent) !important; }
 :root .app-shell-v2[data-calm='true'][data-low-power='true'][data-active-section='feed'] :is(.app-navigation-mobile, .app-navigation-mobile--with-chat) { background-color: #412e27cc !important; }
-.app-shell-v2[data-calm='true'][data-low-power='true'] :is(.calm-glass, .calm-mini, .app-navigation-mobile) { -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+.app-shell-v2[data-calm='true'][data-low-power='true'] :is(.calm-glass, .calm-mini, .app-navigation-mobile, .app-navigation-desktop) { -webkit-backdrop-filter: none; backdrop-filter: none; }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { :root .app-shell-v2[data-calm='true'], :root[data-theme-backdrop='image'] .app-shell-v2[data-calm='true'] { --calm-surface: var(--bg); } }
 @media (prefers-reduced-transparency: reduce) { :root .app-shell-v2[data-calm='true'], :root[data-theme-backdrop='image'] .app-shell-v2[data-calm='true'] { --calm-surface: var(--bg); } .calm-sheet, .calm-country-dialog { -webkit-backdrop-filter: none; backdrop-filter: none; } }
 @media (prefers-reduced-motion: reduce) { .calm-home button:active, .calm-mini button:active, .calm-sheet button:active { transform: none; } }
@@ -571,7 +572,7 @@
      phone bar is hidden; the dock is the single navigation. */
   :root .app-shell-v2[data-calm='true'] { --sidebar-width-v2: var(--calm-dock-w); }
   :root .app-shell-v2[data-calm='true'] .app-navigation-mobile, :root .app-shell-v2[data-calm='true'] .app-navigation-mobile--with-chat { display: none; }
-  :root .app-shell-v2[data-calm='true'] .app-navigation-desktop { position: sticky; top: max(20px, calc(50vh - 180px)); align-self: flex-start; width: var(--calm-dock-w); min-width: var(--calm-dock-w); flex-basis: var(--calm-dock-w); min-height: 0; padding: 10px 8px; gap: 2px; border-radius: 26px; border: 1px solid var(--calm-edge); border-top-color: var(--calm-glint); color: var(--calm-ink); background: radial-gradient(ellipse at 8% 0%, color-mix(in srgb, var(--accent) 20%, transparent), transparent 46%), radial-gradient(ellipse at 100% 100%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 52%), linear-gradient(160deg, var(--calm-sheen-a), var(--calm-sheen-b)), color-mix(in srgb, var(--calm-solid) 86%, transparent); box-shadow: inset 0 1px 1px var(--calm-glint), inset 1px 0 0 #ffffff30, 0 8px 22px -10px #30221840; }
+  :root .app-shell-v2[data-calm='true'] .app-navigation-desktop { display: flex; flex-direction: column; flex: 0 0 var(--calm-dock-w); position: sticky; top: max(20px, calc(50vh - 180px)); align-self: flex-start; width: var(--calm-dock-w); min-width: var(--calm-dock-w); flex-basis: var(--calm-dock-w); min-height: 0; padding: 10px 8px; gap: 2px; border-radius: 26px; border: 1px solid var(--calm-edge); border-top-color: var(--calm-glint); color: var(--calm-ink); background: radial-gradient(ellipse at 8% 0%, color-mix(in srgb, var(--accent) 20%, transparent), transparent 46%), radial-gradient(ellipse at 100% 100%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 52%), linear-gradient(160deg, var(--calm-sheen-a), var(--calm-sheen-b)), color-mix(in srgb, var(--calm-solid) 86%, transparent); box-shadow: inset 0 1px 1px var(--calm-glint), inset 1px 0 0 #ffffff30, 0 8px 22px -10px #30221840; }
   :root .app-shell-v2[data-calm='true'] .app-navigation-desktop::before, :root .app-shell-v2[data-calm='true'] .app-navigation-desktop::after { content: none; }
   :root .app-shell-v2[data-calm='true'] .nav-brand { grid-template-columns: 1fr; justify-items: center; padding: 4px 0 8px; border: 0; border-radius: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
   :root .app-shell-v2[data-calm='true'] .nav-brand > div:last-child { display: none; }

@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildProxyPrewarmUrl,
   prewarmOriginFromCandidateUrl,
+  prewarmStations,
+  resetPrewarmCooldownsForTesting,
   resolveStationPrewarmTarget
 } from './streamPrewarm';
 import {
@@ -100,5 +102,50 @@ describe('buildProxyPrewarmUrl & resolveStationPrewarmTarget', () => {
     });
     expect(hasRecentDirectCandidateFailure(corsBlockedUrl, now + 60 * 60 * 1000 + 1)).toBe(false);
     resetDirectCandidateFailureMemory();
+  });
+});
+
+describe('prewarmStations caps and cooldown', () => {
+  afterEach(() => {
+    resetPrewarmCooldownsForTesting();
+    resetDirectCandidateFailureMemory();
+    vi.restoreAllMocks();
+    document.head.querySelectorAll('link[data-stream-prewarm]').forEach((el) => el.remove());
+  });
+
+  it('caps server proxy prewarms to 1 per call while allowing up to 3 direct preconnects', () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const makeProxy = (id: string) =>
+      ({
+        stationuuid: id,
+        name: id,
+        url: `http://${id}.radio.test:8000/live.mp3`,
+        url_resolved: `http://${id}.radio.test:8000/live.mp3`
+      }) as StationLite;
+    const makeDirect = (id: string) =>
+      ({
+        stationuuid: id,
+        name: id,
+        url: `https://${id}.radio.test/live.mp3`,
+        url_resolved: `https://${id}.radio.test/live.mp3`
+      }) as StationLite;
+
+    prewarmStations([makeProxy('p1'), makeProxy('p2'), makeProxy('p3')], {
+      activePlayback: true
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain('p1.radio.test');
+
+    // Re-calling within the 8s cooldown does not spam the server again.
+    prewarmStations([makeProxy('p1')], { activePlayback: true });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    prewarmStations([makeDirect('d1'), makeDirect('d2'), makeDirect('d3'), makeDirect('d4')], {
+      activePlayback: false
+    });
+    const links = document.head.querySelectorAll('link[rel="preconnect"][data-stream-prewarm]');
+    expect(links).toHaveLength(3);
   });
 });

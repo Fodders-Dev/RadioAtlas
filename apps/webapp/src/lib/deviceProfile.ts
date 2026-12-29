@@ -46,11 +46,15 @@ export const getDeviceProfile = (): DeviceProfile => {
   const saveData = Boolean(connection?.saveData);
   const effectiveType = String(connection?.effectiveType || '').toLowerCase();
   const constrainedNetwork = saveData || effectiveType === 'slow-2g' || effectiveType === '2g';
+  const coarsePointer = window.matchMedia?.('(pointer: coarse)').matches || false;
+  const maxTouchPoints = Number(navigator.maxTouchPoints || 0);
+  const touchDevice = coarsePointer || maxTouchPoints > 1;
   const lowPower =
     reducedMotion ||
     constrainedNetwork ||
     hardwareConcurrency <= 4 ||
-    (deviceMemory > 0 && deviceMemory <= 4);
+    (deviceMemory > 0 && deviceMemory <= 4) ||
+    (touchDevice && (deviceMemory === 0 || deviceMemory <= 6 || hardwareConcurrency <= 8));
 
   cachedProfile = {
     lowPower,
@@ -62,3 +66,7 @@ export const getDeviceProfile = (): DeviceProfile => {
 };
 
 export const isLowPowerDevice = () => getDeviceProfile().lowPower;
+
+export const __resetDeviceProfileForTests = () => {
+  cachedProfile = null;
+};

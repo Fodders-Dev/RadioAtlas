@@ -6,6 +6,7 @@ import { localizedCountry } from '../lib/countryName';
 import { stationGenreFamily, stationGenreSlug } from '../lib/stationGenre';
 import { StationArtwork } from '../components/StationArtwork';
 import { resolveStationStory, type StationStory } from '../lib/stationStory';
+import { prewarmStation } from '../lib/streamPrewarm';
 import { useDockSwipe } from '../lib/useDockSwipe';
 import './calm-discovery-stage.css';
 
@@ -180,6 +181,8 @@ export function CalmDiscoveryStage({ station, status, statusLabel, country, deta
             data-stage-slow-next
             data-dock-swipe-ignore
             aria-label={`${nextLabel}: ${normalizeStationName(nextStations[0].name)}`}
+            onPointerDown={() => prewarmStation(nextStations[0], { activePlayback: true })}
+            onFocus={() => prewarmStation(nextStations[0], { activePlayback: true })}
             onClick={moveNext}
           >
             <span>{nextLabel} · {normalizeStationName(nextStations[0].name)}</span><Icon d={NEXT} />
@@ -227,7 +230,15 @@ export function CalmDiscoveryStage({ station, status, statusLabel, country, deta
             <button className="calm-stage-play" data-stage-play type="button" onClick={onPlay} aria-disabled={status === 'buffering' || undefined} aria-label={`${playLabel}: ${name}`}>
               <span aria-hidden="true">{canRetry ? '↻' : isPlaying ? 'Ⅱ' : '▶'}</span><span>{playLabel}</span>
             </button>
-            {hasNext && <button className="calm-stage-next" data-stage-next type="button" onClick={moveNext} aria-label={`${nextLabel}: ${normalizeStationName(nextStations[0]?.name ?? '')}`}>
+            {hasNext && <button
+              className="calm-stage-next"
+              data-stage-next
+              type="button"
+              onPointerDown={() => prewarmStation(nextStations[0], { activePlayback: true })}
+              onFocus={() => prewarmStation(nextStations[0], { activePlayback: true })}
+              onClick={moveNext}
+              aria-label={`${nextLabel}: ${normalizeStationName(nextStations[0]?.name ?? '')}`}
+            >
               <span>{nextLabel}</span><Icon d={NEXT} />
             </button>}
           </div>
@@ -250,6 +261,8 @@ export function CalmDiscoveryStage({ station, status, statusLabel, country, deta
             data-stage-preview={next.stationuuid}
             data-genre-family={nextFamily}
             data-dock-swipe-ignore
+            onPointerDown={() => prewarmStation(next, { activePlayback: true })}
+            onFocus={() => prewarmStation(next, { activePlayback: true })}
             onClick={() => selectPreview(next)}
             aria-label={t('journal.stageSelectPreview', { name: normalizeStationName(next.name) })}
           >

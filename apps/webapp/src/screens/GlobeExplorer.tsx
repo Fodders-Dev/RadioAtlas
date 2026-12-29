@@ -10,6 +10,7 @@ import { stationGenreSlug } from '../lib/stationGenre';
 import { buildPersonalAtlas, personalAtlasPoints } from '../lib/personalAtlas';
 import { resolvePlaceClock } from '../lib/placeClock';
 import { pickSurpriseDestination } from '../lib/globeSurprise';
+import { prewarmStation } from '../lib/streamPrewarm';
 import { GENRE_FAMILIES, type GenreFamily } from '../domain/contracts';
 import {
   countryCounts,
@@ -259,7 +260,11 @@ export const GlobeExplorer = () => {
       setPanelSize('normal');
       if (focus) fly(point, Math.max(mapHandle.current?.zoom() ?? 0, STATION_ZOOM));
       void resolveStation(id).then((station) => {
-        if (!station) notify(t('mapExplorer.stationUnavailable'));
+        if (!station) {
+          notify(t('mapExplorer.stationUnavailable'));
+          return;
+        }
+        prewarmStation(station, { activePlayback: true });
       });
     },
     [fly, notify, pointsById, resolveStation, t]

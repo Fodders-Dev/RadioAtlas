@@ -4,7 +4,7 @@ import pkg from './package.json';
 import { execSync } from 'node:child_process';
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { brotliCompressSync, constants as zlibConstants, gzipSync } from 'node:zlib';
 
 const buildTime = new Date().toISOString();
@@ -23,44 +23,73 @@ const commitHash = (() => {
 const PRECOMPRESSED_EXTENSIONS = new Set(['.js', '.css', '.html', '.json', '.svg']);
 const MIN_PRECOMPRESS_SIZE = 1024;
 
-const precompressStaticAssets = () => ({
-  name: 'radioatlas-precompress-static-assets',
-  apply: 'build',
-  writeBundle(options: { dir?: string | null }, bundle: Record<string, unknown>) {
-    if (!options.dir) {
-      return;
-    }
-
-    for (const fileName of Object.keys(bundle)) {
-      if (fileName.endsWith('.gz') || fileName.endsWith('.br')) {
-        continue;
-      }
-      if (!PRECOMPRESSED_EXTENSIONS.has(extname(fileName))) {
-        continue;
-      }
-
-      const filePath = join(options.dir, fileName);
-      const source = readFileSync(filePath);
-      if (source.byteLength < MIN_PRECOMPRESS_SIZE) {
-        continue;
-      }
-
-      const gzipBuffer = gzipSync(source, { level: 9 });
-      if (gzipBuffer.byteLength < source.byteLength) {
-        writeFileSync(`${filePath}.gz`, gzipBuffer);
-      }
-
-      const brotliBuffer = brotliCompressSync(source, {
-        params: {
-          [zlibConstants.BROTLI_PARAM_QUALITY]: 11
-        }
-      });
-      if (brotliBuffer.byteLength < source.byteLength) {
-        writeFileSync(`${filePath}.br`, brotliBuffer);
-      }
+const compressFileIfNeeded = (filePath: string) => {
+  if (filePath.endsWith('.gz') || filePath.endsWith('.br')) {
+    return;
+  }
+  if (!PRECOMPRESSED_EXTENSIONS.has(extname(filePath))) {
+    return;
+  }
+  if (existsSync(`${filePath}.gz`) && existsSync(`${filePath}.br`)) {
+    return;
+  }
+  const source = readFileSync(filePath);
+  if (source.byteLength < MIN_PRECOMPRESS_SIZE) {
+    return;
+  }
+  if (!existsSync(`${filePath}.gz`)) {
+    const gzipBuffer = gzipSync(source, { level: 9 });
+    if (gzipBuffer.byteLength < source.byteLength) {
+      writeFileSync(`${filePath}.gz`, gzipBuffer);
     }
   }
-});
+  if (!existsSync(`${filePath}.br`)) {
+    const brotliBuffer = brotliCompressSync(source, {
+      params: {
+        [zlibConstants.BROTLI_PARAM_QUALITY]: 11
+      }
+    });
+    if (brotliBuffer.byteLength < source.byteLength) {
+      writeFileSync(`${filePath}.br`, brotliBuffer);
+    }
+  }
+};
+
+const walkAndPrecompress = (dir: string) => {
+  for (const entry of readdirSync(dir)) {
+    const fullPath = join(dir, entry);
+    const stats = statSync(fullPath);
+    if (stats.isDirectory()) {
+      walkAndPrecompress(fullPath);
+    } else if (stats.isFile()) {
+      compressFileIfNeeded(fullPath);
+    }
+  }
+};
+
+const precompressStaticAssets = () => {
+  let outDir = '';
+  return {
+    name: 'radioatlas-precompress-static-assets',
+    apply: 'build' as const,
+    writeBundle(options: { dir?: string | null }, bundle: Record<string, unknown>) {
+      if (!options.dir) {
+        return;
+      }
+      outDir = options.dir;
+      for (const fileName of Object.keys(bundle)) {
+        compressFileIfNeeded(join(options.dir, fileName));
+      }
+    },
+    closeBundle() {
+      // Public static files (e.g. vendor/telegram-web-app.js, theme-backgrounds/*.svg)
+      // are copied into dist/ outside Rollup's bundle manifest.
+      if (outDir && existsSync(outDir)) {
+        walkAndPrecompress(outDir);
+      }
+    }
+  };
+};
 
 export default defineConfig({
   plugins: [react(), precompressStaticAssets()],

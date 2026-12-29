@@ -1,5 +1,5 @@
 import { getApiBase } from './apiBase';
-import { buildCandidates } from './playbackTransport';
+import { buildCandidates, isHls } from './playbackTransport';
 import { buildStationStreamTargets } from './stationStreams';
 import type { StationLite } from '../types';
 
@@ -91,11 +91,22 @@ export const resolvePrewarmOrigin = (station: StationLite): string | null => {
 
 const PREWARM_ATTR = 'data-stream-prewarm';
 const PROXY_PREWARM_COOLDOWN_MS = 8_000;
-const MAX_PREWARM_TARGETS = 3;
+const MAX_DIRECT_PRECONNECT_ORIGINS = 3;
+const MAX_PROXY_PREWARM_TARGETS = 1;
 const recentProxyPrewarms = new Map<string, number>();
+let hlsWarmupStarted = false;
+
+const warmHlsChunk = () => {
+  if (hlsWarmupStarted) return;
+  hlsWarmupStarted = true;
+  void import('hls.js').catch(() => {
+    hlsWarmupStarted = false;
+  });
+};
 
 export const resetPrewarmCooldownsForTesting = () => {
   recentProxyPrewarms.clear();
+  hlsWarmupStarted = false;
 };
 
 const clearPrewarmLinks = (head: HTMLHeadElement) => {
@@ -103,7 +114,7 @@ const clearPrewarmLinks = (head: HTMLHeadElement) => {
 };
 
 const syncPreconnectOrigins = (head: HTMLHeadElement, origins: string[]) => {
-  const uniqueOrigins = Array.from(new Set(origins)).slice(0, MAX_PREWARM_TARGETS);
+  const uniqueOrigins = Array.from(new Set(origins)).slice(0, MAX_DIRECT_PRECONNECT_ORIGINS);
   if (uniqueOrigins.length === 0) {
     clearPrewarmLinks(head);
     return;
@@ -176,7 +187,9 @@ export const prewarmStations = (
   const head = document.head;
   if (!head) return;
 
-  const validStations = stations.filter((item): item is StationLite => Boolean(item)).slice(0, MAX_PREWARM_TARGETS);
+  const validStations = stations
+    .filter((item): item is StationLite => Boolean(item))
+    .slice(0, MAX_DIRECT_PRECONNECT_ORIGINS);
   if (validStations.length === 0) {
     clearPrewarmLinks(head);
     return;
@@ -184,7 +197,15 @@ export const prewarmStations = (
 
   const directOrigins: string[] = [];
   const proxyUrls: string[] = [];
+  let shouldWarmHls = false;
   for (const station of validStations) {
+    if (options?.activePlayback) {
+      const targets = buildStationStreamTargets(station);
+      const url = targets[0] || station.url_resolved;
+      if (url && isHls(url)) {
+        shouldWarmHls = true;
+      }
+    }
     const target = resolveStationPrewarmTarget(station);
     if (!target) continue;
     if (target.kind === 'direct') {
@@ -194,8 +215,11 @@ export const prewarmStations = (
     }
   }
 
+  if (shouldWarmHls) {
+    warmHlsChunk();
+  }
   syncPreconnectOrigins(head, directOrigins);
-  for (const url of Array.from(new Set(proxyUrls)).slice(0, MAX_PREWARM_TARGETS)) {
+  for (const url of Array.from(new Set(proxyUrls)).slice(0, MAX_PROXY_PREWARM_TARGETS)) {
     triggerProxyPrewarm(url);
   }
 };

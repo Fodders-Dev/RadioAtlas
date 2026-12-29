@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { StationLite } from '../types';
 import type { CatalogMoodRail } from '../domain/contracts';
 import { useCatalog } from '../state/CatalogContext';
@@ -239,12 +239,16 @@ export function CalmHome({ station, stations, discoveryStations, moodRails, onPl
   const stageHasNext = stageIndex >= 0 && stageIndex < stageDeck.length - 1;
   const stageNextFirstId = stageNext[0]?.stationuuid ?? '';
   const stageNextSecondId = stageNext[1]?.stationuuid ?? '';
+  const stageNextThirdId = stageNext[2]?.stationuuid ?? '';
   const offerId = offer.stationuuid;
+  const prewarmTargetsRef = useRef<{ offer: StationLite; next: StationLite[] }>({ offer, next: stageNext });
+  prewarmTargetsRef.current = { offer, next: stageNext };
   useEffect(() => {
     const activePlayback = onAir || listenerStatus === 'buffering';
-    const targets = activePlayback ? stageNext.slice(0, 3) : [offer, ...stageNext.slice(0, 2)];
+    const { offer: currentOffer, next } = prewarmTargetsRef.current;
+    const targets = activePlayback ? next.slice(0, 3) : [currentOffer, ...next.slice(0, 2)];
     prewarmStations(targets, { activePlayback });
-  }, [listenerStatus, offer, offerId, onAir, stageNext, stageNextFirstId, stageNextSecondId]);
+  }, [listenerStatus, offerId, onAir, stageNextFirstId, stageNextSecondId, stageNextThirdId]);
   const stagePrevious = stageIndex > 0;
   const historyIndex = playbackHistory.map((item) => item.stationuuid).lastIndexOf(offer.stationuuid);
   const canGoPrevious = queueOwnsListener && queue.sourceId !== 'history'

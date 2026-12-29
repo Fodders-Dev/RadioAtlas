@@ -196,7 +196,7 @@
   .station-feed-overlay[data-feed-player='true'] .calm-slide-heading { left: 40px; right: 100px; }
   .station-feed-overlay[data-feed-player='true'] .calm-slide-track, .station-feed-overlay[data-feed-player='true'] .calm-slide-transport { left: 40px; right: 24px; }
   .station-feed-overlay[data-feed-player='true'] .calm-slide:has(.calm-queue-end) .calm-slide-rail { transform: translateY(-19px); }
-  .station-feed-overlay[data-feed-player='true'] .calm-slide-rail { bottom: 182px; right: 22px; }
+  .station-feed-overlay[data-feed-player='true'] .calm-slide-rail { bottom: 214px; right: 22px; }
   .station-feed-overlay[data-feed-player='true'] .calm-swipe-hint { bottom: 10px; }
   .calm-feed-deck { position: absolute; top: 24px; right: 24px; bottom: 24px; width: 304px; }
 }
@@ -205,7 +205,7 @@
    one row and tighten only this short-window rail's gaps; the right-hand
    action column keeps its normal alignment. */
 @media (min-width: 900px) and (max-height: 699px) {
-  .station-feed-overlay[data-feed-player='true'] .calm-slide-rail { bottom: 182px; gap: 4px; }
+  .station-feed-overlay[data-feed-player='true'] .calm-slide-rail { bottom: 208px; gap: 4px; }
   .station-feed-overlay[data-feed-player='true'] .calm-slide-stepper { width: 46px; justify-self: end; display: flex; justify-content: flex-end; gap: 4px; margin-bottom: 0; }
 }
 /* Shared list materials; desktop and portrait tablet give this existing list
@@ -249,7 +249,7 @@
   .station-feed-overlay[data-feed-player='true']:has(.calm-feed-deck) .station-feed-card-content { bottom: 0; }
   .station-feed-overlay[data-feed-player='true']:has(.calm-feed-deck) .calm-slide-rail {
     right: 22px;
-    bottom: calc(var(--feed-peek-h, 84px) + 84px);
+    bottom: 214px;
     gap: 6px;
   }
   .station-feed-overlay[data-feed-player='true']:has(.calm-feed-deck) .calm-slide-stepper {

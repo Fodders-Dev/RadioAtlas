@@ -1195,7 +1195,7 @@
    the whole viewport, so the warm light runs under the nav like the mock. */
 .chat-sheet[data-calm='true'] { position: fixed; inset: 0 0 auto; height: min(100dvh, var(--tg-viewport-height, 100dvh)); z-index: 60; padding: 0; align-items: stretch; justify-content: stretch; }
 .chat-sheet[data-calm='true'] .chat-sheet-scrim { background: color-mix(in srgb, var(--bg) 55%, transparent); }
-.chat-sheet[data-calm='true'] .chat-sheet-card { position: absolute; inset: 0; transform: none; width: auto; max-width: none; height: auto; max-height: none; margin: 0; border: 0; border-radius: 0; display: flex; flex-direction: column; background: radial-gradient(ellipse at 0 20%, var(--lira-reflex-a), transparent 56%), radial-gradient(ellipse at 100% 80%, var(--lira-reflex-b), transparent 54%), var(--lira-base); box-shadow: none; }
+.chat-sheet[data-calm='true'] .chat-sheet-card { position: absolute; inset: 0; transform: none; width: auto; max-width: none; height: auto; max-height: none; margin: 0; border: 0; border-radius: 0; display: flex; flex-direction: column; background: radial-gradient(ellipse at 0 20%, var(--lira-reflex-a), transparent 56%), radial-gradient(ellipse at 100% 80%, var(--lira-reflex-b), transparent 54%), var(--lira-base); box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
 .chat-sheet[data-calm='true'] .chat-sheet-card::before, .chat-sheet[data-calm='true'] .chat-sheet-card::after, .chat-sheet[data-calm='true'] .chat-liquid-field { display: none; }
 
 /* Head: 40px face, 23px name, the guide line, «···» help on the mock's glass. */
@@ -1250,7 +1250,7 @@
    plate of their own. Then the composer: ONE glass capsule holding the field
    and the accent send button, its gloss the mock's. The form itself is a
    fade into the light, not the classic window's frosted, shadowed bar. */
-.chat-sheet[data-calm='true'] .chat-prompts-row { display: flex; flex-shrink: 0; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 4px 14px 8px; background: none; }
+.chat-sheet[data-calm='true'] .chat-prompts-row { display: flex; flex-shrink: 0; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 4px 14px 8px; background: linear-gradient(to top, var(--lira-fade) 68%, transparent); }
 .chat-sheet[data-calm='true'] .chat-prompts-row::-webkit-scrollbar { display: none; }
 .chat-sheet[data-calm='true'] .chat-prompt-chip { flex: 0 0 auto; min-height: 44px; padding: 0 13px; border: 1px solid var(--lira-chip-line); border-radius: 28px; background: var(--lira-solid); color: var(--lira-ink); font: inherit; font-size: 11px; font-weight: 650; white-space: nowrap; cursor: pointer; box-shadow: 0 2px 6px #80532a16; }
 .chat-sheet[data-calm='true'] .chat-prompt-chip:disabled { opacity: .5; }

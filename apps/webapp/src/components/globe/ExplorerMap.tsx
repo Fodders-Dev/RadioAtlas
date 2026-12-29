@@ -4,6 +4,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { feature as topoFeature } from 'topojson-client';
 import worldData from '../../assets/countries-110m.json';
 import { genreColorExpression, groupMapPlaces, type ExplorerPoint, type LatLon, type MapBounds } from '../../lib/globeExplorer';
+import { isLowPowerDevice } from '../../lib/deviceProfile';
 import {
   angularDistanceDeg,
   buildNightBandsGeoJSON,
@@ -376,7 +377,8 @@ export const ExplorerMap = ({
       // Our own observer below decides WHEN to resize; MapLibre's built-in one
       // would still stop() a pending drag on every animation frame.
       trackResize: false,
-      fadeDuration: reduceMotion() ? 0 : 200
+      fadeDuration: reduceMotion() ? 0 : 200,
+      pixelRatio: Math.min(window.devicePixelRatio || 1, isLowPowerDevice() ? 1 : 1.5)
     });
     mapRef.current = map;
 

@@ -234,3 +234,135 @@ test('prewarm=1 warms live audio stream and hands off buffered + ongoing bytes o
     resetHttpsUpgradeMemory();
   }
 });
+
+test('Range: bytes=0- hits warmPool and joins inFlightPrewarms, while non-zero Range bypasses warmPool', async () => {
+  resetHttpsUpgradeMemory();
+  __setSsrfAllowedHostsForTesting(['radio.range.test']);
+  __setSsrfDnsLookupForTesting(async () => [{ address: '8.8.8.8', family: 4 }]);
+
+  const upstreamCalls: Array<{ url: string; range: string | null }> = [];
+  let releaseInFlight!: () => void;
+  let holdNextConnect = false;
+
+  const handler = createStreamHandler(
+    {
+      userAgent: 'stream-prewarm-range-test',
+      extractorUrl: '',
+      metadataCacheTtlMs: 0,
+      upstreamTimeoutMs: 2_000,
+      streamStallTimeoutMs: 0,
+      streamRateLimitPerWindow: 100,
+      rateLimitWindowMs: 60_000
+    },
+    {
+      fetchCandidate: (async (candidate: { url: URL; speculative?: boolean }, init?: { headers?: Record<string, string> }) => {
+        if (candidate.speculative) {
+          throw new Error('no tls');
+        }
+        const headers = init?.headers;
+        const range = headers?.range ?? headers?.Range ?? null;
+        upstreamCalls.push({ url: candidate.url.toString(), range });
+        if (holdNextConnect) {
+          holdNextConnect = false;
+          await new Promise<void>((resolve) => {
+            releaseInFlight = resolve;
+          });
+        }
+        const body = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(new Uint8Array(2048).fill(0x5a));
+            controller.close();
+          }
+        });
+        return new Response(body, {
+          status: range ? 206 : 200,
+          headers: { 'content-type': 'audio/mpeg' }
+        });
+      }) as never
+    }
+  );
+
+  const server = createServer((incoming, outgoing) => {
+    incoming.resume();
+    const parsed = new URL(incoming.url || '/', 'http://127.0.0.1');
+    Object.assign(incoming, {
+      query: Object.fromEntries(parsed.searchParams),
+      protocol: 'http',
+      get: (name: string) => incoming.headers[name.toLowerCase()]
+    });
+    Object.assign(outgoing, {
+      status(status: number) {
+        outgoing.statusCode = status;
+        return outgoing;
+      },
+      send(body: unknown) {
+        outgoing.end(body);
+        return outgoing;
+      },
+      json(body: unknown) {
+        outgoing.setHeader('content-type', 'application/json');
+        outgoing.end(JSON.stringify(body));
+        return outgoing;
+      }
+    });
+    void handler(incoming as never, outgoing as never).catch((error: unknown) => {
+      if (!outgoing.headersSent) outgoing.writeHead(500);
+      outgoing.destroy(error instanceof Error ? error : undefined);
+    });
+  });
+
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const targetUrl = 'http://radio.range.test:8000/live.mp3';
+
+  try {
+    // 1. Prewarm fills the warm pool, then Range: bytes=0- consumes it with zero extra upstream call.
+    const prewarmRes = await fetch(`${baseUrl}/stream?url=${encodeURIComponent(targetUrl)}&prewarm=1`);
+    assert.equal(prewarmRes.status, 200);
+    await prewarmRes.json();
+    assert.equal(upstreamCalls.length, 1);
+
+    upstreamCalls.length = 0;
+    const rangeZeroPlay = await fetch(`${baseUrl}/stream?url=${encodeURIComponent(targetUrl)}`, {
+      headers: { Range: 'bytes=0-' }
+    });
+    assert.equal(rangeZeroPlay.status, 200);
+    const rangeZeroBytes = Buffer.from(await rangeZeroPlay.arrayBuffer());
+    assert.equal(rangeZeroBytes.byteLength, 2048);
+    assert.equal(rangeZeroBytes[0], 0x5a);
+    assert.deepEqual(upstreamCalls, [], 'Range: bytes=0- must consume warmPool without upstream fetch');
+
+    // 2. While a prewarm is in-flight, Range: bytes=0- joins it instead of opening a second upstream fetch.
+    holdNextConnect = true;
+    const pendingPrewarm = fetch(`${baseUrl}/stream?url=${encodeURIComponent(targetUrl)}&prewarm=1`);
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    const joiningPlay = fetch(`${baseUrl}/stream?url=${encodeURIComponent(targetUrl)}`, {
+      headers: { Range: 'bytes=0-' }
+    });
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    releaseInFlight();
+    const [prewarmDone, joinedRes] = await Promise.all([pendingPrewarm, joiningPlay]);
+    assert.equal(prewarmDone.status, 200);
+    assert.equal(joinedRes.status, 200);
+    assert.equal((await joinedRes.arrayBuffer()).byteLength, 2048);
+    assert.equal(upstreamCalls.length, 1, 'Range: bytes=0- must join inFlightPrewarms');
+
+    // 3. A non-zero Range (bytes=4096-) bypasses warmPool and hits upstream directly.
+    const warmAgain = await fetch(`${baseUrl}/stream?url=${encodeURIComponent(targetUrl)}&prewarm=1`);
+    assert.equal(warmAgain.status, 200);
+    await warmAgain.json();
+    upstreamCalls.length = 0;
+    const midRangeRes = await fetch(`${baseUrl}/stream?url=${encodeURIComponent(targetUrl)}`, {
+      headers: { Range: 'bytes=4096-' }
+    });
+    assert.equal(midRangeRes.status, 206);
+    await midRangeRes.arrayBuffer();
+    assert.equal(upstreamCalls.length, 1, 'non-zero Range must bypass warmPool');
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    __setSsrfDnsLookupForTesting(null);
+    __setSsrfAllowedHostsForTesting(null);
+    resetHttpsUpgradeMemory();
+  }
+});
