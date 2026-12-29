@@ -17,6 +17,15 @@ for (const [geonameId, name, lat, lon, names] of russianCities) {
   }
 }
 
+// Historical alias override: Korolyov was renamed from Kaliningrad (Moscow Oblast) in 1996.
+const UNCOLLIDED_OVERRIDES: ReadonlyArray<[string, CityLocation]> = [
+  ['kaliningrad', { geonameId: 554234, name: 'Kaliningrad', lat: 54.70639, lon: 20.51102 }],
+  ['калининград', { geonameId: 554234, name: 'Kaliningrad', lat: 54.70639, lon: 20.51102 }]
+];
+for (const [alias, city] of UNCOLLIDED_OVERRIDES) {
+  byName.set(normalize(alias), city);
+}
+
 export function resolveCityLocation(station: { country?: string; countrycode?: string; state?: string }): CityLocation | null {
   const code = station.countrycode?.trim().toUpperCase();
   if (code ? code !== 'RU' : !['russia', 'russian federation', 'the russian federation', 'россия'].includes(normalize(station.country || ''))) return null;

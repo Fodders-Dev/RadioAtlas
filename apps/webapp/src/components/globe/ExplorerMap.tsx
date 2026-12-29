@@ -93,10 +93,24 @@ const worldZoomForSize = (width: number, height: number) => {
   return Math.max(0, Math.min(phoneCeiling, fittedZoom));
 };
 
-const NORMAL_GLOW_RADIUS: maplibregl.ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 0, 1.8, 4, 4.2, 10, 7.5];
-const NORMAL_DOT_RADIUS: maplibregl.ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 0, 0.72, 3, 1.25, 6, 2.1, 10, 3.4];
-const NORMAL_DOT_OPACITY: maplibregl.ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 0, 0.54, 3, 0.8, 6, 0.96];
-const NORMAL_STROKE_WIDTH: maplibregl.ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 0, 0, 3.5, 0.15, 6, 0.4];
+// Keep single-station European dots crisp while letting major radio hubs
+// (Moscow 350+, SPb 100+, Tokyo, London) read proportionally to their count.
+// MapLibre requires ['zoom'] to be the OUTER interpolate expression.
+const NORMAL_GLOW_RADIUS: maplibregl.ExpressionSpecification = [
+  'interpolate', ['linear'], ['zoom'],
+  0, ['interpolate', ['linear'], ['coalesce', ['get', 'count'], 1], 1, 2.0, 5, 3.6, 25, 5.4, 100, 7.2, 300, 9.0],
+  4, ['interpolate', ['linear'], ['coalesce', ['get', 'count'], 1], 1, 4.4, 5, 6.2, 25, 8.2, 100, 10.5, 300, 12.5],
+  10, ['interpolate', ['linear'], ['coalesce', ['get', 'count'], 1], 1, 7.5, 5, 9.5, 25, 11.5, 100, 14.0, 300, 16.5]
+];
+const NORMAL_DOT_RADIUS: maplibregl.ExpressionSpecification = [
+  'interpolate', ['linear'], ['zoom'],
+  0, ['interpolate', ['linear'], ['coalesce', ['get', 'count'], 1], 1, 0.85, 5, 1.45, 25, 2.15, 100, 2.9, 300, 3.6],
+  3, ['interpolate', ['linear'], ['coalesce', ['get', 'count'], 1], 1, 1.35, 5, 2.1, 25, 2.9, 100, 3.8, 300, 4.6],
+  6, ['interpolate', ['linear'], ['coalesce', ['get', 'count'], 1], 1, 2.2, 5, 3.0, 25, 4.0, 100, 5.0, 300, 6.0],
+  10, ['interpolate', ['linear'], ['coalesce', ['get', 'count'], 1], 1, 3.4, 5, 4.4, 25, 5.6, 100, 6.8, 300, 8.0]
+];
+const NORMAL_DOT_OPACITY: maplibregl.ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 0, 0.64, 3, 0.86, 6, 0.97];
+const NORMAL_STROKE_WIDTH: maplibregl.ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 0, 0.1, 3.5, 0.25, 6, 0.45];
 const NORMAL_DOT_COLOR = genreColorExpression() as maplibregl.ExpressionSpecification;
 const PERSONAL_GLOW_RADIUS = 10;
 const PERSONAL_DOT_RADIUS = 5.5;

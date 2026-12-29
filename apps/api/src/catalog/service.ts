@@ -1,4 +1,9 @@
 import { resolveCityLocation, type CityLocation } from './cityLocation.js';
+import {
+  resolveRussianRegionLocation,
+  resolveRussianStationNameCity,
+  type RegionLocation
+} from './russianRegions.js';
 import { DEAD_STREAM_IDS } from './deadStreams.js';
 import { stationGenreFamily, type GenreFamily } from './genreFamily.js';
 import { dedupeByBroadcaster } from './stationIdentity.js';
@@ -1034,6 +1039,7 @@ export const buildPointsResponse = (stations: CatalogStation[]) => {
     name?: string;
     genre?: GenreFamily;
     cityLocation?: CityLocation;
+    regionLocation?: RegionLocation;
   }> = [];
   let mappedStations = 0;
   stations.forEach((station) => {
@@ -1042,9 +1048,11 @@ export const buildPointsResponse = (stations: CatalogStation[]) => {
     const country = normalizeText(station.country) || '';
     const state = normalizeText(station.state) || '';
     const name = normalizeText(station.name) || '';
+    const bogusAntarctica = lat !== null && lat < -60 && !/antarct/i.test(country);
     const hasCoords =
       lat !== null &&
       lon !== null &&
+      !bogusAntarctica &&
       Math.abs(lat) <= 90 &&
       Math.abs(lon) <= 180 &&
       !(Math.abs(lat) < 0.000001 && Math.abs(lon) < 0.000001);
@@ -1058,6 +1066,7 @@ export const buildPointsResponse = (stations: CatalogStation[]) => {
       name?: string;
       genre?: GenreFamily;
       cityLocation?: CityLocation;
+      regionLocation?: RegionLocation;
     } = { id: station.stationuuid, country };
     if (hasCoords) {
       mappedStations += 1;
@@ -1065,8 +1074,13 @@ export const buildPointsResponse = (stations: CatalogStation[]) => {
       entry.lon = lon as number;
     }
     if (!hasCoords) {
-      const city = resolveCityLocation(station);
-      if (city) entry.cityLocation = city;
+      const city = resolveCityLocation(station) || resolveRussianStationNameCity(station);
+      if (city) {
+        entry.cityLocation = city;
+      } else {
+        const region = resolveRussianRegionLocation(station);
+        if (region) entry.regionLocation = region;
+      }
     }
     if (state) entry.state = state;
     if (name) entry.name = name;

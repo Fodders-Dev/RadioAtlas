@@ -1044,7 +1044,7 @@ export const GlobeExplorer = () => {
                   data-unlocated-list
                 >
                   <Icon name="list" />
-                  <span>{t('mapExplorer.unlocatedAction')}</span>
+                  <span>{`${t('mapExplorer.unlocatedAction')} (+${unlocatedHere})`}</span>
                 </button>
               ) : null}
               {areaIds || scope === 'world' ? (

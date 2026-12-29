@@ -17,9 +17,11 @@ export type PanelSize = 'normal' | 'expanded' | 'collapsed';
 export const finitePoints = (items: CatalogStationPoint[]): ExplorerPoint[] =>
   items.flatMap((point) => {
     const valid = (lat?: number, lon?: number) => Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat as number) <= 90 && Math.abs(lon as number) <= 180;
-    if (valid(point.lat, point.lon)) return [{ ...point, cityLocation: undefined } as ExplorerPoint];
+    if (valid(point.lat, point.lon)) return [{ ...point, cityLocation: undefined, regionLocation: undefined } as ExplorerPoint];
     const city = point.cityLocation;
-    if (city && valid(city.lat, city.lon)) return [{ ...point, lat: city.lat, lon: city.lon }];
+    if (city && valid(city.lat, city.lon)) return [{ ...point, lat: city.lat, lon: city.lon, regionLocation: undefined }];
+    const region = point.regionLocation;
+    if (region && valid(region.lat, region.lon)) return [{ ...point, lat: region.lat, lon: region.lon }];
     return [];
   });
 

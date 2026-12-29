@@ -496,6 +496,9 @@ export type CatalogStationPoint = {
   lat?: number;
   lon?: number;
   cityLocation?: { name: string; lat: number; lon: number; geonameId: number };
+  // Federal subject / region capital placement when neither exact coordinates
+  // nor a city name are available. Kept separate from exact and city locations.
+  regionLocation?: { name: string; lat: number; lon: number };
   country: string;
   // Free-text region from Radio Browser — usually a state, oblast or
   // city, sometimes blank. Surfaced in the context pill near the
