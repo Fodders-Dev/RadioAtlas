@@ -248,6 +248,16 @@ const parseStationScoreMap = (raw: unknown): Record<string, number> => {
   );
 };
 
+const parseListeningPattern = (raw: unknown): string | undefined => {
+  if (typeof raw !== 'string') return undefined;
+  const cleaned = raw
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 220);
+  return cleaned || undefined;
+};
+
 export const parseUserTasteContext = (raw: unknown): UserTasteContext | undefined => {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
   const value = raw as Record<string, unknown>;
@@ -257,6 +267,7 @@ export const parseUserTasteContext = (raw: unknown): UserTasteContext | undefine
   const negativeStationIds = parseTasteIds(value.negativeStationIds);
   const lastRecommendedStationIds = parseTasteIds(value.lastRecommendedStationIds);
   const lastSuggestedStationIds = parseTasteIds(value.lastSuggestedStationIds).slice(0, 5);
+  const listeningPattern = parseListeningPattern(value.listeningPattern);
   const stationScores = parseStationScoreMap(value.stationScores);
   const tagScores = parseTasteScoreMap(value.tagScores);
   const countryScores = parseTasteScoreMap(value.countryScores);
@@ -268,6 +279,7 @@ export const parseUserTasteContext = (raw: unknown): UserTasteContext | undefine
     !negativeStationIds.length &&
     !lastRecommendedStationIds.length &&
     !lastSuggestedStationIds.length &&
+    !listeningPattern &&
     !Object.keys(stationScores).length &&
     !Object.keys(tagScores).length &&
     !Object.keys(countryScores).length &&
@@ -282,6 +294,7 @@ export const parseUserTasteContext = (raw: unknown): UserTasteContext | undefine
     negativeStationIds,
     lastRecommendedStationIds,
     lastSuggestedStationIds,
+    ...(listeningPattern ? { listeningPattern } : {}),
     stationScores,
     tagScores,
     countryScores,

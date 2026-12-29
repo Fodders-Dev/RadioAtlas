@@ -52,4 +52,21 @@ test('parseUserTasteContext drops empty or malformed payloads', () => {
   assert.equal(parseUserTasteContext(null), undefined);
   assert.equal(parseUserTasteContext([]), undefined);
   assert.equal(parseUserTasteContext({ tagScores: { jazz: 'nope' }, favoriteStationIds: [''] }), undefined);
+  assert.equal(parseUserTasteContext({ listeningPattern: '   \n\t  ' }), undefined);
+  assert.equal(parseUserTasteContext({ listeningPattern: 12345 }), undefined);
+});
+
+test('parseUserTasteContext sanitizes, caps, and accepts listeningPattern', () => {
+  const rawLong = `  3 вечера подряд\n\t${'а'.repeat(260)}  `;
+  const parsed = parseUserTasteContext({ listeningPattern: rawLong });
+  assert.ok(parsed?.listeningPattern);
+  assert.equal(parsed?.listeningPattern?.length, 220);
+  assert.ok(parsed?.listeningPattern?.startsWith('3 вечера подряд '));
+  assert.ok(!/[\u0000-\u001f\u007f]/.test(parsed?.listeningPattern || ''));
+
+  const withStations = parseUserTasteContext({
+    favoriteStationIds: ['jp-1'],
+    listeningPattern: '  Saved Japanese electronic\x07 3 evenings in a row  '
+  });
+  assert.equal(withStations?.listeningPattern, 'Saved Japanese electronic 3 evenings in a row');
 });

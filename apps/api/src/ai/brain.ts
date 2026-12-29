@@ -1123,6 +1123,7 @@ const composeAgentReply = async (
     eraAcknowledgement?: {fromYear:number;toYear:number};
     culturalExplainer?: boolean;
     recommendationNote?: string | null;
+    listeningPattern?: string;
     sources?: WebSource[];
     songAnalysis?: {
       currentTrack?: string;
@@ -1209,6 +1210,19 @@ const composeAgentReply = async (
     });
   } else if (opts.factualGuard) {
     messages.push({ role: 'system', content: FACTUAL_GUARD_NOTE });
+  }
+  if (
+    opts.listeningPattern &&
+    !opts.factualGuard &&
+    (opts.replyContext.intent === 'conversation' || opts.replyContext.intent === 'recommendation')
+  ) {
+    const safePattern = safeContextLabel(opts.listeningPattern, 220);
+    if (safePattern) {
+      messages.push({
+        role: 'system',
+        content: `Подтверждённое наблюдение из истории слушателя (можешь коротко и естественно отозваться на него, если это уместно к вопросу; никогда не выдумывай дополнительных треков, дат или привычек сверх этой строки): ${safePattern}`
+      });
+    }
   }
   messages.push({role:'system', content:`REPLY CONTEXT ${JSON.stringify(opts.replyContext)}. ${renderReplyContextInstruction(opts.replyContext)}`});
   if (opts.boundedRecommendations) {
@@ -2890,6 +2904,7 @@ export const chatWithAssistant = async (
     eraAcknowledgement: selectionContext.continuing ? parseRequestedEra(userMessage) : undefined,
     culturalExplainer: culturalExplainerQuestion,
     recommendationNote: preciseRecommendationNote,
+    listeningPattern: input.userTaste?.listeningPattern,
     sources: composerSources,
     songAnalysis: songKnowledgeIntent.any
       ? {

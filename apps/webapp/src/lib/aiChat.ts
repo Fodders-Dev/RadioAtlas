@@ -83,6 +83,7 @@ export type ChatUserTaste = {
   negativeStationIds?: string[];
   lastRecommendedStationIds?: string[];
   lastSuggestedStationIds?: string[];
+  listeningPattern?: string;
   stationScores?: Record<string, number>;
   tagScores?: Record<string, number>;
   countryScores?: Record<string, number>;

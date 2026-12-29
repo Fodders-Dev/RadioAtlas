@@ -18,6 +18,8 @@ import { localizedCountry } from '../lib/countryName';
 import { formatLocalizedStationTags } from '../lib/musicShowcaseFilter';
 import { normalizeStationName } from '../lib/stationUtils';
 import { liraOpeningLine, liraOpeningPieces, liraOpeningStations } from '../lib/liraOpening';
+import { detectLiraInsight } from '../lib/liraInsights';
+import { readLiraQuietMode, saveLiraQuietMode } from '../lib/liraQuietMode';
 import {
   captureChatSessionGuard,
   latestSuggestedStationIds,
@@ -179,7 +181,8 @@ const buildChatUserTaste = (
   tasteProfile: TasteProfileV2,
   favorites: ReturnType<typeof useLibrary>['favorites'],
   recent: ReturnType<typeof useLibrary>['recent'],
-  messages: ChatMessage[]
+  messages: ChatMessage[],
+  listeningPattern?: string
 ): ChatUserTaste | undefined => {
   const effectiveTaste = withFavoriteTasteBoosts(tasteProfile, favorites);
   const favoriteStationIds = favorites
@@ -208,12 +211,14 @@ const buildChatUserTaste = (
   const tagScores = compactScoreMap(effectiveTaste.tagScores);
   const countryScores = compactScoreMap(effectiveTaste.countryScores);
   const languageScores = compactScoreMap(effectiveTaste.languageScores);
+  const normalizedPattern = listeningPattern?.trim() || undefined;
   if (
     !favoriteStationIds.length &&
     !recentStationIds.length &&
     !hiddenStationIds.length &&
     !negativeStationIds.length &&
     !lastRecommendedStationIds.length &&
+    !normalizedPattern &&
     !Object.keys(stationScores).length &&
     !Object.keys(tagScores).length &&
     !Object.keys(countryScores).length &&
@@ -228,6 +233,7 @@ const buildChatUserTaste = (
     negativeStationIds,
     lastRecommendedStationIds,
     lastSuggestedStationIds,
+    ...(normalizedPattern ? { listeningPattern: normalizedPattern } : {}),
     stationScores,
     tagScores,
     countryScores,
@@ -240,7 +246,7 @@ export const ChatSheet = ({ open, onClose, prompt }: ChatSheetProps) => {
   const { status: sessionStatus, profile: sessionProfile } = useSession();
   const { fetchStationById, summary } = useCatalog();
   const { player, queue, nowPlaying, playStation } = usePlayback();
-  const { favorites, recent, tasteProfile, toggleFavorite, isFavorite } = useLibrary();
+  const { favorites, recent, knownStations, trackHistory, tasteProfile, toggleFavorite, isFavorite } = useLibrary();
   const { setGlobeFocusStationId, setActiveSection } = useShell();
   // «Показать на глобусе» from a recommended source: the calm Globe lands on
   // its dot when the catalogue has coordinates, on its country otherwise.
@@ -261,6 +267,13 @@ export const ChatSheet = ({ open, onClose, prompt }: ChatSheetProps) => {
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [quietMode, setQuietMode] = useState<boolean>(readLiraQuietMode);
+  const toggleQuietMode = (next?: boolean) => {
+    const resolved = typeof next === 'boolean' ? next : !quietMode;
+    triggerSelectionHaptic();
+    setQuietMode(resolved);
+    saveLiraQuietMode(resolved);
+  };
 
   // Advance the rotation each time the welcome screen appears, NOT each render:
   // chips that reshuffle under a finger are worse than chips that repeat.
@@ -319,16 +332,29 @@ export const ChatSheet = ({ open, onClose, prompt }: ChatSheetProps) => {
   // Keep the selected source and offer music from the catalogue. The opening
   // names only genres supported by tags; a selection is not proof of playback.
   const onAirStation = contextStation ?? null;
+  const catalogPool = useMemo(
+    () => [...(summary?.catalogPool || []), ...(summary?.topVoted || [])],
+    [summary]
+  );
+  const liraInsight = useMemo(() => {
+    if (!CALM_PREVIEW) return null;
+    return detectLiraInsight({
+      trackHistory,
+      knownStations,
+      catalogPool,
+      currentStation: onAirStation,
+      locale
+    });
+  }, [trackHistory, knownStations, catalogPool, onAirStation, locale]);
   const openingCards = useMemo(() => {
     if (!CALM_PREVIEW) return [];
-    const pool = [...(summary?.catalogPool || []), ...(summary?.topVoted || [])];
-    return liraOpeningStations(onAirStation, pool).map(station => ({
+    return liraOpeningStations(onAirStation, catalogPool).map(station => ({
       station,
       note: station.stationuuid === onAirStation?.stationuuid
         ? t(player.isPlaying && station.stationuuid === player.current?.stationuuid ? 'journal.liraOnAir' : 'mapExplorer.selected')
         : t('journal.liraPicks')
     }));
-  }, [onAirStation, player.current?.stationuuid, player.isPlaying, summary, t]);
+  }, [onAirStation, player.current?.stationuuid, player.isPlaying, catalogPool, t]);
   // One send control, placed inside the capsule under calm (the mock's
   // composer) and beside it in the classic window.
   const sendButton = (
@@ -387,7 +413,7 @@ export const ChatSheet = ({ open, onClose, prompt }: ChatSheetProps) => {
       delete html.dataset.calmChat;
       html.style.removeProperty('--lira-toast-bottom');
     };
-  }, [open]);
+  }, [open, quietMode]);
 
   // Scroll so the newest turn STARTS at the top of the view, not so the thread
   // ends at the bottom. Pinning scrollTop to scrollHeight meant a long answer
@@ -453,7 +479,7 @@ export const ChatSheet = ({ open, onClose, prompt }: ChatSheetProps) => {
       .filter((message) => !message.errorFor)
       .slice(-HISTORY_LIMIT)
       .map((message) => ({ role: message.role, text: message.text }));
-    const userTaste = buildChatUserTaste(tasteProfile, favorites, recent, messages);
+    const userTaste = buildChatUserTaste(tasteProfile, favorites, recent, messages, liraInsight?.apiSummary);
     const actionReceipts = messages.flatMap((message) => message.actionReceipts || []).slice(-6);
     const trustedTrack = contextTrack?.trim();
     const trustedStationName = contextStation?.name?.trim();
@@ -641,6 +667,7 @@ export const ChatSheet = ({ open, onClose, prompt }: ChatSheetProps) => {
       aria-labelledby={titleId}
       data-chat-sheet
       data-calm={CALM_PREVIEW ? 'true' : undefined}
+      data-lira-quiet={CALM_PREVIEW && quietMode ? 'true' : undefined}
     >
       {CALM_PREVIEW ? null : (
         <button
@@ -674,11 +701,36 @@ export const ChatSheet = ({ open, onClose, prompt }: ChatSheetProps) => {
               <h1 id={titleId}>{t('chat.title')}</h1>
               <span className="chat-online">
                 <i aria-hidden="true" />
-                {CALM_PREVIEW ? t('journal.liraGuide') : messages.length ? t('chat.threadSaved') : t('chat.status')}
+                {CALM_PREVIEW
+                  ? quietMode
+                    ? t('journal.liraQuietStatus')
+                    : t('journal.liraGuide')
+                  : messages.length
+                    ? t('chat.threadSaved')
+                    : t('chat.status')}
               </span>
             </div>
           </div>
           <div className="chat-head-actions">
+            {CALM_PREVIEW ? (
+              <button
+                className="chat-quiet-btn"
+                type="button"
+                aria-pressed={quietMode}
+                aria-label={t('journal.liraQuietToggleAria')}
+                onClick={() => toggleQuietMode()}
+                data-lira-quiet-toggle
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  {quietMode ? (
+                    <path d="M12 3a7.5 7.5 0 0 0-7.5 7.5c0 4.9 3.6 9.3 8.8 10.2a9 9 0 0 0 6.2-3.4 7.5 7.5 0 0 1-7.5-14.3Z" />
+                  ) : (
+                    <path d="M12 4.5a6.5 6.5 0 0 0-6.5 6.5v3.5l-1.5 2h16l-1.5-2V11A6.5 6.5 0 0 0 12 4.5ZM9.8 19a2.2 2.2 0 0 0 4.4 0" />
+                  )}
+                </svg>
+                <span>{quietMode ? t('journal.liraQuietActive') : t('journal.liraQuietToggle')}</span>
+              </button>
+            ) : null}
             {CALM_PREVIEW ? (
               <button className="chat-help-btn" type="button" onClick={() => setHelpOpen(true)} aria-label={t('journal.liraHelp')} data-lira-help>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h.01M12 12h.01M20 12h.01" /></svg>
@@ -715,11 +767,54 @@ export const ChatSheet = ({ open, onClose, prompt }: ChatSheetProps) => {
           aria-live="polite"
           aria-relevant="additions"
         >
-          {messages.length === 0 && CALM_PREVIEW ? (
+          {messages.length === 0 && CALM_PREVIEW && quietMode ? (
+            <section className="chat-welcome chat-welcome--calm chat-welcome--quiet" aria-labelledby={`${titleId}-quiet`} data-lira-quiet-panel>
+              <div className="lira-opening">
+                <h2 id={`${titleId}-quiet`}>{t('journal.liraQuietTitle')}</h2>
+              </div>
+              <p className="lira-quiet-copy">{t('journal.liraQuietCopy')}</p>
+              <button
+                type="button"
+                className="lira-quiet-resume"
+                onClick={() => toggleQuietMode(false)}
+                data-lira-quiet-resume
+              >
+                {t('journal.liraQuietResume')}
+              </button>
+            </section>
+          ) : messages.length === 0 && CALM_PREVIEW ? (
             <section className="chat-welcome chat-welcome--calm" aria-labelledby={`${titleId}-welcome`} data-chat-opening>
               <div className="lira-opening">
                 <h2 id={`${titleId}-welcome`}>{t('journal.liraAsk')}</h2>
               </div>
+              {liraInsight ? (
+                <div className="lira-insight-card" data-lira-insight={liraInsight.kind}>
+                  <span className="lira-insight-kicker">{t('journal.liraInsightKicker')}</span>
+                  <p className="lira-insight-headline">{liraInsight.headline}</p>
+                  <div className="lira-insight-actions">
+                    <button
+                      type="button"
+                      className="lira-insight-action"
+                      disabled={sending}
+                      onClick={() => {
+                        triggerHaptic('light');
+                        void send(liraInsight.actionQuery);
+                      }}
+                      data-lira-insight-action
+                    >
+                      {liraInsight.actionLabel}
+                    </button>
+                    <button
+                      type="button"
+                      className="lira-insight-quiet"
+                      onClick={() => toggleQuietMode(true)}
+                      data-lira-insight-quiet
+                    >
+                      {t('journal.liraInsightQuietBtn')}
+                    </button>
+                  </div>
+                </div>
+              ) : null}
               <p>{openingLine}</p>
               {openingCards.length ? (
                 <div className="chat-station-list">
@@ -978,7 +1073,7 @@ export const ChatSheet = ({ open, onClose, prompt }: ChatSheetProps) => {
           ) : null}
         </div>
 
-        {CALM_PREVIEW ? (
+        {CALM_PREVIEW && !quietMode ? (
           <div className="chat-prompts-row" aria-label={t('chat.quickPrompts')} data-chat-prompts>
             {quickPrompts.map((prompt: ChatPromptSpec) => (
               <button
@@ -1037,6 +1132,7 @@ const LiraHelpPortal = ({ open, titleId, onClose }: { open: boolean; titleId: st
               <p>{t('journal.liraHelpCopy')}</p>
             </div>
             <p className="lira-help-footnote">{t('journal.liraHelpNote')}</p>
+            <p className="lira-help-footnote">{t('journal.liraHelpQuietNote')}</p>
             <button className="lira-help-close" type="button" onClick={onClose}>{t('common.close')}</button>
           </div>
         </div>,

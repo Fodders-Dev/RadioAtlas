@@ -55,6 +55,8 @@ export type UserTasteContext = {
   lastRecommendedStationIds?: string[];
   /** Exact latest assistant slate, separate from historical exclusions. */
   lastSuggestedStationIds?: string[];
+  /** Client-verified, bounded summary of real saved-find history patterns. */
+  listeningPattern?: string;
   stationScores?: Record<string, number>;
   tagScores?: Record<string, number>;
   countryScores?: Record<string, number>;
