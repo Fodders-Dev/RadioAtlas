@@ -1,4 +1,4 @@
-import { geoCircle, geoInterpolate } from 'd3-geo';
+import { geoInterpolate } from 'd3-geo';
 import type { ExplorerPoint, LatLon } from './globeExplorer';
 
 const DEG = Math.PI / 180;
@@ -67,20 +67,69 @@ export const solarDayPhase = (lat: number, lon: number, date: Date = new Date())
   return wrapLon(lon - sun.lon) < 0 ? 'dawn' : 'dusk';
 };
 
+const terminatorLatDeg = (
+  lonDeg: number,
+  sunLonDeg: number,
+  decDeg: number,
+  elevationDeg: number
+): number => {
+  if (decDeg < 0) {
+    return -terminatorLatDeg(lonDeg, sunLonDeg, -decDeg, elevationDeg);
+  }
+  const dec = decDeg * DEG;
+  const ha = wrapLon(lonDeg - sunLonDeg) * DEG;
+  const a = Math.sin(dec);
+  const b = Math.cos(dec) * Math.cos(ha);
+  const c = Math.sin(elevationDeg * DEG);
+  const r = Math.hypot(a, b);
+  if (r < 1e-9) {
+    return c >= 0 ? MAX_MERCATOR_LAT : -MAX_MERCATOR_LAT;
+  }
+  const ratio = c / r;
+  if (ratio >= 1) return MAX_MERCATOR_LAT;
+  if (ratio <= -1) return -MAX_MERCATOR_LAT;
+  return clamp((Math.asin(ratio) - Math.atan2(b, a)) * RAD, -MAX_MERCATOR_LAT, MAX_MERCATOR_LAT);
+};
+
+const effectiveSolarDec = (decDeg: number): number =>
+  Math.abs(decDeg) < 0.25 ? (decDeg >= 0 ? 0.25 : -0.25) : decDeg;
+
 const buildNightPolygon = (
   sun: LatLon,
   elevationDeg: number,
   stepDeg = 2
 ): GeoJSON.FeatureCollection<GeoJSON.Polygon> => {
-  // True spherical night cap centered on the antisolar point.
-  // Avoids Mercator polar-edge seams near +/-85 deg on the 3D globe.
-  const antiLat = -sun.lat;
-  const antiLon = wrapLon(sun.lon + 180);
-  const radius = clamp(90 + elevationDeg, 1, 179);
-  const geometry = geoCircle()
-    .center([antiLon, antiLat])
-    .radius(radius)
-    .precision(stepDeg)();
+  // Analytical RFC-7946 counter-clockwise night polygon across [-180, 180].
+  // MapLibre globe fill expects CCW exterior rings split cleanly along the antimeridian;
+  // d3-geo's geoCircle() emits CW rings without antimeridian splitting, which inverted
+  // the night hemisphere onto the sunlit side of Earth.
+  const dec = effectiveSolarDec(sun.lat);
+  const curve: Array<[number, number]> = [];
+  for (let lon = -180; lon <= 180; lon += stepDeg) {
+    curve.push([lon, terminatorLatDeg(lon, sun.lon, dec, elevationDeg)]);
+  }
+  if (curve[curve.length - 1]?.[0] !== 180) {
+    curve.push([180, terminatorLatDeg(180, sun.lon, dec, elevationDeg)]);
+  }
+
+  let ring: Array<[number, number]>;
+  if (dec > 0) {
+    // Northern summer: South Pole lies in darkness -> close along south edge, CCW.
+    ring = [
+      [-180, -MAX_MERCATOR_LAT],
+      [180, -MAX_MERCATOR_LAT],
+      ...curve.slice().reverse(),
+      [-180, -MAX_MERCATOR_LAT]
+    ];
+  } else {
+    // Northern winter: North Pole lies in darkness -> close along north edge, CCW.
+    ring = [
+      ...curve,
+      [180, MAX_MERCATOR_LAT],
+      [-180, MAX_MERCATOR_LAT],
+      curve[0]!
+    ];
+  }
 
   return {
     type: 'FeatureCollection',
@@ -88,10 +137,39 @@ const buildNightPolygon = (
       {
         type: 'Feature',
         properties: { elevationDeg },
-        geometry
+        geometry: {
+          type: 'Polygon',
+          coordinates: [ring]
+        }
       }
     ]
   };
+};
+
+export const signedPlanarArea = (ring: ReadonlyArray<readonly number[]>): number => {
+  let sum = 0;
+  for (let i = 0; i < ring.length - 1; i += 1) {
+    const [x1 = 0, y1 = 0] = ring[i]!;
+    const [x2 = 0, y2 = 0] = ring[i + 1]!;
+    sum += x1 * y2 - x2 * y1;
+  }
+  return sum / 2;
+};
+
+export const isPointInPlanarRing = (
+  ring: ReadonlyArray<readonly number[]>,
+  lon: number,
+  lat: number
+): boolean => {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
+    const [xi = 0, yi = 0] = ring[i]!;
+    const [xj = 0, yj = 0] = ring[j]!;
+    const intersects = (yi > lat) !== (yj > lat) &&
+      lon < ((xj - xi) * (lat - yi)) / (yj - yi + 1e-15) + xi;
+    if (intersects) inside = !inside;
+  }
+  return inside;
 };
 
 export type NightBandsGeoJSON = {
@@ -104,28 +182,12 @@ export type NightBandsGeoJSON = {
 
 export const buildNightBandsGeoJSON = (date: Date = new Date()): NightBandsGeoJSON => {
   const sun = subsolarPoint(date);
+  const dec = effectiveSolarDec(sun.lat);
   const twilight = buildNightPolygon(sun, 0, 2);
-  const ring = twilight.features[0]?.geometry.coordinates[0] ?? [];
-
-  // Split the terminator line cleanly if consecutive longitudes cross the antimeridian.
-  const segments: Array<Array<[number, number]>> = [[]];
-  for (const coord of ring) {
-    const pt: [number, number] = [wrapLon(coord[0] ?? 0), clamp(coord[1] ?? 0, -MAX_MERCATOR_LAT, MAX_MERCATOR_LAT)];
-    const current = segments[segments.length - 1]!;
-    if (current.length > 0) {
-      const prev = current[current.length - 1]!;
-      if (Math.abs(pt[0] - prev[0]) > 180) {
-        segments.push([pt]);
-        continue;
-      }
-    }
-    current.push(pt);
+  const terminatorCoords: Array<[number, number]> = [];
+  for (let lon = -180; lon <= 180; lon += 2) {
+    terminatorCoords.push([lon, terminatorLatDeg(lon, sun.lon, dec, 0)]);
   }
-  const nonEmpty = segments.filter((seg) => seg.length >= 2);
-  const terminatorGeometry: GeoJSON.LineString | GeoJSON.MultiLineString =
-    nonEmpty.length === 1
-      ? { type: 'LineString', coordinates: nonEmpty[0]! }
-      : { type: 'MultiLineString', coordinates: nonEmpty };
 
   return {
     twilight,
@@ -137,7 +199,7 @@ export const buildNightBandsGeoJSON = (date: Date = new Date()): NightBandsGeoJS
         {
           type: 'Feature',
           properties: {},
-          geometry: terminatorGeometry
+          geometry: { type: 'LineString', coordinates: terminatorCoords }
         }
       ]
     },
@@ -212,16 +274,19 @@ export const buildNightCityLightsGeoJSON = (
     addLight(lat, lon, weight);
   }
 
-  // Group radio hubs into ~1° cells so dense station clusters warm up the night map.
+  // Group radio hubs into coarser 1.5° cells and cap station-derived intensity so dense
+  // European catalog clusters add subtle amber warmth instead of blowing out to white.
   const stationCounts = new Map<string, { lat: number; lon: number; count: number }>();
   for (const p of points) {
-    const key = `${Math.round(p.lat)}:${Math.round(p.lon)}`;
+    const lat = Math.round(p.lat / 1.5) * 1.5;
+    const lon = Math.round(p.lon / 1.5) * 1.5;
+    const key = `${lat}:${lon}`;
     const prev = stationCounts.get(key);
     if (prev) prev.count += 1;
-    else stationCounts.set(key, { lat: p.lat, lon: p.lon, count: 1 });
+    else stationCounts.set(key, { lat, lon, count: 1 });
   }
   for (const hub of stationCounts.values()) {
-    const weight = clamp(0.4 + Math.log2(hub.count + 1) * 0.14, 0.4, 0.95);
+    const weight = clamp(0.38 + Math.log2(hub.count + 1) * 0.08, 0.38, 0.7);
     addLight(hub.lat, hub.lon, weight);
   }
 

@@ -93,8 +93,10 @@ const worldZoomForSize = (width: number, height: number) => {
   return Math.max(0, Math.min(phoneCeiling, fittedZoom));
 };
 
-const NORMAL_GLOW_RADIUS: maplibregl.ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 0, 3, 5, 5, 10, 8];
-const NORMAL_DOT_RADIUS: maplibregl.ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 0, 0.9, 3, 1.35, 6, 2.2, 10, 3.5];
+const NORMAL_GLOW_RADIUS: maplibregl.ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 0, 1.8, 4, 4.2, 10, 7.5];
+const NORMAL_DOT_RADIUS: maplibregl.ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 0, 0.72, 3, 1.25, 6, 2.1, 10, 3.4];
+const NORMAL_DOT_OPACITY: maplibregl.ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 0, 0.54, 3, 0.8, 6, 0.96];
+const NORMAL_STROKE_WIDTH: maplibregl.ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 0, 0, 3.5, 0.15, 6, 0.4];
 const NORMAL_DOT_COLOR = genreColorExpression() as maplibregl.ExpressionSpecification;
 const PERSONAL_GLOW_RADIUS = 10;
 const PERSONAL_DOT_RADIUS = 5.5;
@@ -104,11 +106,12 @@ const PERSONAL_STROKE_COLOR = '#a5452b';
 const setPersonalPointStyle = (map: maplibregl.Map, personal: boolean) => {
   map.setPaintProperty('dots-glow', 'circle-radius', personal ? PERSONAL_GLOW_RADIUS : NORMAL_GLOW_RADIUS);
   map.setPaintProperty('dots-glow', 'circle-color', personal ? PERSONAL_STROKE_COLOR : '#0d221c');
-  map.setPaintProperty('dots-glow', 'circle-opacity', personal ? 0.42 : 0.6);
+  map.setPaintProperty('dots-glow', 'circle-opacity', personal ? 0.42 : 0.34);
   map.setPaintProperty('dots', 'circle-radius', personal ? PERSONAL_DOT_RADIUS : NORMAL_DOT_RADIUS);
+  map.setPaintProperty('dots', 'circle-opacity', personal ? 1 : NORMAL_DOT_OPACITY);
   map.setPaintProperty('dots', 'circle-color', personal ? PERSONAL_DOT_COLOR : NORMAL_DOT_COLOR);
   map.setPaintProperty('dots', 'circle-stroke-color', personal ? PERSONAL_STROKE_COLOR : '#ffffff');
-  map.setPaintProperty('dots', 'circle-stroke-width', personal ? 1.5 : 0.35);
+  map.setPaintProperty('dots', 'circle-stroke-width', personal ? 1.5 : NORMAL_STROKE_WIDTH);
 };
 
 const updateSolarLayers = (map: maplibregl.Map, points: ExplorerPoint[], now: Date) => {
@@ -118,6 +121,32 @@ const updateSolarLayers = (map: maplibregl.Map, points: ExplorerPoint[], now: Da
   (map.getSource('night-core') as GeoJSONSource | undefined)?.setData(bands.deepNight);
   (map.getSource('terminator-line') as GeoJSONSource | undefined)?.setData(bands.terminatorLine);
   (map.getSource('city-lights') as GeoJSONSource | undefined)?.setData(buildNightCityLightsGeoJSON(points, now));
+};
+
+const POLAR_CAPS: GeoJSON.FeatureCollection<GeoJSON.Polygon> = {
+  type: 'FeatureCollection',
+  features: [
+    {
+      type: 'Feature',
+      properties: { pole: 'north' },
+      geometry: {
+        type: 'Polygon',
+        coordinates: [[
+          [-180, 84.8], [0, 84.8], [180, 84.8], [180, 90], [0, 90], [-180, 90], [-180, 84.8]
+        ]]
+      }
+    },
+    {
+      type: 'Feature',
+      properties: { pole: 'south' },
+      geometry: {
+        type: 'Polygon',
+        coordinates: [[
+          [-180, -90], [0, -90], [180, -90], [180, -84.8], [0, -84.8], [-180, -84.8], [-180, -90]
+        ]]
+      }
+    }
+  ]
 };
 
 const buildStyle = (
@@ -132,6 +161,15 @@ const buildStyle = (
   return {
     version: 8,
     projection: { type: 'globe' },
+    sky: {
+      'sky-color': '#5ca2e6',
+      'sky-horizon-blend': 0.5,
+      'horizon-color': '#b7dcfa',
+      'horizon-fog-blend': 0.35,
+      'fog-color': '#6ea8df',
+      'fog-ground-blend': 0.08,
+      'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 0.78, 3.5, 0.42, 6, 0]
+    },
     glyphs: 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf',
     sources: {
       satellite: {
@@ -144,6 +182,7 @@ const buildStyle = (
       'night-twilight': { type: 'geojson', data: bands.twilight },
       'night-mid': { type: 'geojson', data: bands.midNight },
       'night-core': { type: 'geojson', data: bands.deepNight },
+      'polar-caps': { type: 'geojson', data: POLAR_CAPS },
       'terminator-line': { type: 'geojson', data: bands.terminatorLine },
       'city-lights': { type: 'geojson', data: cityLights },
       'flight-arc': { type: 'geojson', data: EMPTY },
@@ -163,53 +202,64 @@ const buildStyle = (
         source: 'satellite',
         paint: { 'raster-saturation': -0.1, 'raster-contrast': 0.14, 'raster-brightness-max': 0.82, 'raster-fade-duration': 200 }
       },
+      // Fill Esri Mercator polar gaps (>85°N / <-85°S) with soft sea/ice color so
+      // the sunlit globe has no stark white hole at the North Pole.
+      {
+        id: 'polar-caps',
+        type: 'fill',
+        source: 'polar-caps',
+        paint: {
+          'fill-color': ['match', ['get', 'pole'], 'north', '#1d4258', '#c8d6df'],
+          'fill-antialias': false
+        }
+      },
       // Real astronomical night hemisphere layered in three soft twilight steps.
       {
         id: 'night-twilight',
         type: 'fill',
         source: 'night-twilight',
-        paint: { 'fill-color': '#09142b', 'fill-opacity': 0.34, 'fill-antialias': false }
+        paint: { 'fill-color': '#0a1733', 'fill-opacity': 0.28, 'fill-antialias': false }
       },
       {
         id: 'night-mid',
         type: 'fill',
         source: 'night-mid',
-        paint: { 'fill-color': '#060d20', 'fill-opacity': 0.30, 'fill-antialias': false }
+        paint: { 'fill-color': '#071128', 'fill-opacity': 0.30, 'fill-antialias': false }
       },
       {
         id: 'night-core',
         type: 'fill',
         source: 'night-core',
-        paint: { 'fill-color': '#030816', 'fill-opacity': 0.24, 'fill-antialias': false }
+        paint: { 'fill-color': '#040a1a', 'fill-opacity': 0.28, 'fill-antialias': false }
       },
       {
         id: 'terminator-glow',
         type: 'line',
         source: 'terminator-line',
-        paint: { 'line-color': '#f2aa60', 'line-width': 10, 'line-blur': 7, 'line-opacity': 0.30 }
+        paint: { 'line-color': '#f2aa60', 'line-width': 10, 'line-blur': 7, 'line-opacity': 0.32 }
       },
       {
         id: 'terminator-line',
         type: 'line',
         source: 'terminator-line',
-        paint: { 'line-color': '#ffe2ae', 'line-width': 1.1, 'line-opacity': 0.48 }
+        paint: { 'line-color': '#ffe2ae', 'line-width': 1.15, 'line-opacity': 0.52 }
       },
       {
         id: 'borders',
         type: 'line',
         source: 'countries',
-        paint: { 'line-color': '#ffdfad', 'line-opacity': 0.38, 'line-width': 0.65 }
+        paint: { 'line-color': '#ffdfad', 'line-opacity': 0.32, 'line-width': 0.6 }
       },
-      // Warm urban lights shining only on the night/twilight side of the planet.
+      // Warm golden-amber urban lights shining only on the night/twilight side.
       {
         id: 'city-lights-halo',
         type: 'circle',
         source: 'city-lights',
         paint: {
-          'circle-radius': ['*', ['get', 'weight'], 6.5],
-          'circle-color': '#ffae42',
-          'circle-blur': 0.9,
-          'circle-opacity': ['*', ['get', 'intensity'], 0.42]
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 0, ['*', ['get', 'weight'], 5.4], 4, ['*', ['get', 'weight'], 9.0]],
+          'circle-color': '#f59828',
+          'circle-blur': 1.2,
+          'circle-opacity': ['*', ['get', 'intensity'], 0.36]
         }
       },
       {
@@ -217,10 +267,10 @@ const buildStyle = (
         type: 'circle',
         source: 'city-lights',
         paint: {
-          'circle-radius': ['*', ['get', 'weight'], 1.9],
-          'circle-color': '#fff0b8',
-          'circle-blur': 0.35,
-          'circle-opacity': ['*', ['get', 'intensity'], 0.82]
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 0, ['*', ['get', 'weight'], 1.45], 4, ['*', ['get', 'weight'], 2.4]],
+          'circle-color': '#ffd26b',
+          'circle-blur': 0.5,
+          'circle-opacity': ['*', ['get', 'intensity'], 0.74]
         }
       },
       // Luminous great-circle arc drawn during long flights between stations.
@@ -251,7 +301,7 @@ const buildStyle = (
         paint: {
           'circle-radius': personal ? PERSONAL_GLOW_RADIUS : NORMAL_GLOW_RADIUS,
           'circle-color': personal ? PERSONAL_STROKE_COLOR : '#0d221c',
-          'circle-opacity': personal ? 0.42 : 0.6,
+          'circle-opacity': personal ? 0.42 : 0.34,
           'circle-blur': 0.65
         }
       },
@@ -261,9 +311,10 @@ const buildStyle = (
         source: 'stations',
         paint: {
           'circle-radius': personal ? PERSONAL_DOT_RADIUS : NORMAL_DOT_RADIUS,
+          'circle-opacity': personal ? 1 : NORMAL_DOT_OPACITY,
           'circle-color': personal ? PERSONAL_DOT_COLOR : NORMAL_DOT_COLOR,
           'circle-stroke-color': personal ? PERSONAL_STROKE_COLOR : '#ffffff',
-          'circle-stroke-width': personal ? 1.5 : 0.35
+          'circle-stroke-width': personal ? 1.5 : NORMAL_STROKE_WIDTH
         }
       },
       {

@@ -1,4 +1,6 @@
 import {
+  lazy,
+  Suspense,
   useEffect,
   useId,
   useLayoutEffect,
@@ -13,6 +15,11 @@ import { createPortal } from 'react-dom';
 import { CollectionArtwork } from '../components/CollectionArtwork';
 import { CollectionStationPicker } from '../components/CollectionStationPicker';
 import { CollectionSleeve, LibraryCollectionHome } from './LibraryCollectionHome';
+import { buildMusicPassport } from '../lib/musicPassport';
+
+const MusicalPassportView = lazy(() =>
+  import('./MusicalPassportView').then((mod) => ({ default: mod.MusicalPassportView }))
+);
 import { RegionArtwork } from '../components/RegionArtwork';
 import { StationArtwork } from '../components/StationArtwork';
 import { StationTable } from '../components/StationTable';
@@ -249,6 +256,7 @@ export const Library = () => {
   const [selectedCollectionId, setSelectedCollectionId] = useState<string | null>(null);
   const [stationPickerOpen, setStationPickerOpen] = useState(false);
   const [libraryHomeOpen, setLibraryHomeOpen] = useState(CALM_PREVIEW);
+  const [passportOpen, setPassportOpen] = useState(false);
   const [selectedSearchFindId, setSelectedSearchFindId] = useState<string | null>(null);
   const [searchFindReturn, setSearchFindReturn] = useState<{ home: boolean; tab: VisibleLibraryTab } | null>(null);
   const [selectedSearchCollection, setSelectedSearchCollection] = useState(false);
@@ -579,6 +587,7 @@ export const Library = () => {
     setSelectedSearchFindId(null);
     setSearchFindReturn(null);
     setSelectedSearchCollection(false);
+    setPassportOpen(false);
     setIsCreatingCollection(false);
     setCollectionNameDraft('');
     setIsSavingQueue(false);
@@ -616,7 +625,22 @@ export const Library = () => {
     panel.scrollIntoView({ behavior: 'auto', block: 'start' });
   }, [activeLibraryTab, queueFocusRequest, libraryHomeOpen]);
   const findsTabActive = activeLibraryTab === 'tracks';
-  const showLibraryHome = Boolean(CALM_PREVIEW && libraryHomeOpen && !selectedCollection);
+  const showLibraryHome = Boolean(CALM_PREVIEW && libraryHomeOpen && !selectedCollection && !passportOpen);
+  const passportSummary = useMemo(() => {
+    if (!CALM_PREVIEW) return undefined;
+    const summary = buildMusicPassport({
+      trackHistory,
+      knownStations,
+      favorites,
+      recent,
+      locale
+    });
+    return {
+      countryCount: summary.countries.length,
+      findCount: summary.totalFinds,
+      topFlags: summary.countries.slice(0, 3).map((c) => c.flagEmoji).filter(Boolean)
+    };
+  }, [favorites, knownStations, locale, recent, trackHistory]);
   const libraryTabId = (tab: VisibleLibraryTab) => `${libraryTabsId}-tab-${tab}`;
   const libraryPanelId = (tab: VisibleLibraryTab) => `${libraryTabsId}-panel-${tab}`;
   const handleLibraryTabKeyDown = (
@@ -1243,13 +1267,19 @@ export const Library = () => {
 
   return (
     <section className={`screen screen-library-v2 ${calmQueue ? `calm-library-queue${librarySearch ? ' calm-library-queue-searching' : ''}` : ''} ${CALM_PREVIEW ? `library-design-active library-design-a${selectedCollection ? ' library-design-detail' : ''}` : ''}`}>
-      {showLibraryHome ? (
+      {passportOpen ? (
+        <Suspense fallback={null}>
+          <MusicalPassportView onBack={() => { setPassportOpen(false); setLibraryHomeOpen(true); }} />
+        </Suspense>
+      ) : showLibraryHome ? (
         <LibraryCollectionHome
           favorites={favorites}
           collections={collections}
           stationFor={(id) => stationMap.get(id)}
           finds={trackHistory}
           queueCount={queue.items.length}
+          passportSummary={passportSummary}
+          onOpenPassport={() => setPassportOpen(true)}
           search={librarySearch}
           searchResults={librarySearchResults}
           searchEmpty={librarySearchEmpty}

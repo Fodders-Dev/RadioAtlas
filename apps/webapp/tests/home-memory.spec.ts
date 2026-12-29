@@ -61,6 +61,9 @@ test('Home memory card recalls a real saved find, starts its station, stays stab
   const card = page.locator('[data-home-memory]');
   await expect(card).toBeVisible();
   await expect(card).toHaveAttribute('data-memory-station', tokyoStation.stationuuid);
+  await expect(card.locator('[data-memory-scene]')).toBeVisible();
+  await expect(card.locator('[data-memory-stamp]')).toBeVisible();
+  await expect(card.locator('[data-home-memory-track]')).toBeVisible();
   await expect(card).toContainText('🇯🇵');
   await expect(card).toContainText(/дней назад|дня назад|день назад|days ago/);
   await expect(card).toContainText(/Fishmans — Night Cruising|Tokyo Find/);
@@ -130,4 +133,111 @@ test('Home hides memory card when the listener has no saved finds yet', async ({
   await page.goto('/?calm=1');
   await expect(page.locator('[data-calm-home]')).toBeVisible();
   await expect(page.locator('[data-home-memory]')).toHaveCount(0);
+});
+
+test('launching memory preserves an existing 5-station queue', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockStations(page);
+  await installMediaMocks(page);
+
+  const memoryStation = stations[4] ?? stations[0];
+  const existingQueue = stations.slice(0, 5);
+  const now = Date.now();
+  await seedRadioState(page, {
+    queue: existingQueue,
+    queueCurrentIndex: 0,
+    stationCache: existingQueue,
+    favorites: [memoryStation],
+    trackHistory: [
+      {
+        id: 'mem-q-1',
+        stationId: memoryStation.stationuuid,
+        stationName: memoryStation.name,
+        track: 'Lamp — Hatachi No Koi',
+        timestamp: now - 8 * MS_PER_DAY
+      },
+      {
+        id: 'mem-q-2',
+        stationId: memoryStation.stationuuid,
+        stationName: memoryStation.name,
+        track: 'Lamp — Yume Utsutsu',
+        timestamp: now - 9 * MS_PER_DAY
+      }
+    ]
+  });
+
+  await page.goto('/?calm=1');
+  const card = page.locator('[data-home-memory]');
+  await expect(card).toBeVisible();
+  await page.locator('[data-home-memory-play]').click();
+  await expect.poll(() => page.evaluate(() => document.querySelector('audio')?.getAttribute('src') || null)).toBe(memoryStation.url_resolved);
+
+  const queueIds = await page.evaluate(() => {
+    const saved = JSON.parse(localStorage.getItem('radio:player:v2') || '{}');
+    return (saved.queue?.items || []).map((item: { stationuuid: string }) => item.stationuuid);
+  });
+  expect(queueIds.length).toBeGreaterThanOrEqual(5);
+  for (const s of existingQueue) {
+    expect(queueIds).toContain(s.stationuuid);
+  }
+});
+
+test('slow memory station lookup does not hijack playback after the user picks another station', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockStations(page);
+  await installMediaMocks(page);
+
+  const uncachedMemoryStation = {
+    ...stations[0],
+    stationuuid: 'mem-slow-uncached',
+    name: 'Slow Archive FM',
+    url_resolved: 'https://slow.radio.test/archive.mp3',
+    country: 'Japan',
+    state: 'Kyoto'
+  };
+  const userChosenStation = stations[1] ?? stations[0];
+  let releaseSlowLookup!: () => void;
+  const slowStarted = new Promise<void>((resolve) => {
+    releaseSlowLookup = resolve;
+  });
+
+  await page.route('**/catalog/stations/mem-slow-uncached**', async (route) => {
+    await slowStarted;
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ item: uncachedMemoryStation })
+    });
+  });
+
+  await seedRadioState(page, {
+    queue: stations.slice(0, 4),
+    queueCurrentIndex: 0,
+    stationCache: stations.slice(0, 4),
+    trackHistory: [
+      {
+        id: 'mem-slow-1',
+        stationId: uncachedMemoryStation.stationuuid,
+        stationName: uncachedMemoryStation.name,
+        track: 'Casiopea — Mint Jams',
+        timestamp: Date.now() - 14 * MS_PER_DAY
+      }
+    ]
+  });
+
+  await page.goto('/?calm=1');
+  await expect(page.locator('[data-home-memory]')).toBeVisible();
+
+  // Start slow memory lookup.
+  await page.locator('[data-home-memory-play]').click();
+  await expect(page.locator('[data-home-memory-play]')).toBeDisabled();
+
+  // Before it resolves, user deliberately plays another station from Next.
+  await page.locator('[data-stage-next]').click();
+  await expect.poll(() => page.evaluate(() => document.querySelector('audio')?.getAttribute('src') || null)).toBe(userChosenStation.url_resolved);
+
+  // Now let the slow lookup resolve and confirm it does NOT steal audio.
+  releaseSlowLookup();
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => document.querySelector('audio')?.getAttribute('src') || null)).toBe(userChosenStation.url_resolved);
 });

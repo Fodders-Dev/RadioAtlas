@@ -16,6 +16,8 @@ type Props = {
   stationFor: (id: string) => StationLite | undefined;
   finds: TrackHistoryItem[];
   queueCount: number;
+  passportSummary?: { countryCount: number; findCount: number; topFlags: string[] };
+  onOpenPassport?: () => void;
   search: string;
   searchResults: PersonalLibrarySearchEntry[];
   searchEmpty: boolean;
@@ -95,10 +97,20 @@ export const CollectionSleeve = ({ collection, stations, className = '' }: { col
   );
 };
 
+const pluralCat = (count: number, locale: string): 'one' | 'few' | 'many' | 'other' => {
+  try {
+    const form = new Intl.PluralRules(locale).select(count);
+    if (form === 'one' || form === 'few' || form === 'many') return form;
+    return 'other';
+  } catch {
+    return 'other';
+  }
+};
+
 export const LibraryCollectionHome = (props: Props) => {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const {
-    favorites, collections, stationFor, finds, queueCount, search, searchResults, searchEmpty, createOpen, createName,
+    favorites, collections, stationFor, finds, queueCount, passportSummary, onOpenPassport, search, searchResults, searchEmpty, createOpen, createName,
     onSearch, stationSourceLabel, onSelectSearchStation, onSelectSearchFind, onSelectSearchPlaylist, onSearchCatalog, onSearchInputRef,
     onCreateName, onSaveCreate, onCancelCreate, onAccount, onSettings, onCreate, onBrowse,
     onOpenCollection, onPlayCollection, onShuffleCollection, onPlayFavorites, onShuffleFavorites, labels
@@ -222,6 +234,30 @@ export const LibraryCollectionHome = (props: Props) => {
           {!recentFind && !collections.length && !createOpen ? <button className="library-preview-create" type="button" onClick={onCreate}>＋ {labels.create}</button> : null}
         </div>
         {collections.length || recentFind ? <button className="library-preview-create" type="button" onClick={onCreate}>＋ {labels.create}</button> : null}
+        {onOpenPassport ? (
+          <button
+            type="button"
+            className="library-passport-entry"
+            data-library-passport-entry
+            onClick={onOpenPassport}
+          >
+            <span className="library-passport-entry-copy">
+              <strong>{t('passport.title')}</strong>
+              <small>
+                {passportSummary && passportSummary.findCount > 0
+                  ? t('passport.entrySummary', {
+                      countries: t(`passport.countriesCount.${pluralCat(passportSummary.countryCount, locale)}`, { count: passportSummary.countryCount }),
+                      finds: t(`passport.findsCount.${pluralCat(passportSummary.findCount, locale)}`, { count: passportSummary.findCount })
+                    })
+                  : t('passport.entryEmpty')}
+              </small>
+            </span>
+            <span className="library-passport-entry-meta" aria-hidden="true">
+              {passportSummary?.topFlags?.length ? <span>{passportSummary.topFlags.join(' ')}</span> : null}
+              <span>→</span>
+            </span>
+          </button>
+        ) : null}
       </> : null}
     </div>
   );

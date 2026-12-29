@@ -28,7 +28,7 @@ import { HomeMemoryCard } from './HomeMemoryCard';
 import { pickHomeMemory } from '../lib/homeMemory';
 import { prewarmStations } from '../lib/streamPrewarm';
 import { resolveNowPlayingTrust } from '../lib/trackTrust';
-import { MUSIC_SERVICE_UI_ORDER, SERVICE_SHORT_LABELS } from '../lib/musicServiceLinks';
+import { MUSIC_SERVICE_UI_ORDER, SERVICE_SHORT_LABELS, cleanTrackQuery } from '../lib/musicServiceLinks';
 import { useTrackServiceOpener } from '../components/TrackServiceMenu';
 import { buildStories, storyStations, topCountries, type CalmStory } from './calmStories';
 import { diversifyCalmPoolByCountry } from './calmHomeStations';
@@ -158,6 +158,22 @@ export function CalmHome({ station, stations, discoveryStations, moodRails, onPl
   const [homeServiceBarOpen, setHomeServiceBarOpen] = useState(false);
   const [memoryBusy, setMemoryBusy] = useState(false);
   const [memoryError, setMemoryError] = useState(false);
+  const memoryRequestIdRef = useRef(0);
+  const mountedRef = useRef(true);
+  const playbackEpochRef = useRef(0);
+  const playbackSig = `${player.current?.stationuuid ?? ''}|${player.pending?.stationuuid ?? ''}|${player.isPlaying ? '1' : '0'}`;
+  const lastPlaybackSigRef = useRef(playbackSig);
+  if (lastPlaybackSigRef.current !== playbackSig) {
+    lastPlaybackSigRef.current = playbackSig;
+    playbackEpochRef.current += 1;
+  }
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      memoryRequestIdRef.current += 1;
+    };
+  }, []);
   useEffect(() => () => { discovery.scrollY = window.scrollY; }, [discovery]);
 
   // The choice: the visit's pool, the listener's own stations first, and the
@@ -269,32 +285,71 @@ export function CalmHome({ station, stations, discoveryStations, moodRails, onPl
   };
   const ai = isAiAssistantEnabled();
   const openGlobe = (country: string) => { setGlobeFocusRegionId(country); setActiveSection('globe'); };
+  const playMemoryStation = (target: StationLite) => {
+    if (queue.items.length > 0) {
+      const existingIdx = queue.items.findIndex((item) => item.stationuuid === target.stationuuid);
+      if (existingIdx >= 0) {
+        queue.playAtIndex(existingIdx);
+        return;
+      }
+      onPlay(
+        target,
+        [target, ...queue.items.filter((item) => item.stationuuid !== target.stationuuid)],
+        'home-memory'
+      );
+      return;
+    }
+    const fallbackQueue = [
+      target,
+      ...visit.pool.filter((item) => item.stationuuid !== target.stationuuid)
+    ];
+    onPlay(target, fallbackQueue, 'home-memory');
+  };
   const handleMemoryListen = async () => {
     const memory = visit.memory;
     if (!memory) return;
     if (player.current?.stationuuid === memory.find.stationId && player.isPlaying && !player.pending) {
+      memoryRequestIdRef.current += 1;
       void player.toggle();
       return;
     }
     setMemoryError(false);
     if (memory.station?.url_resolved) {
+      memoryRequestIdRef.current += 1;
       reportFindAction(memory.find, 'station', 'home');
-      onPlay(memory.station, [memory.station], 'home-memory');
+      playMemoryStation(memory.station);
       return;
     }
+    const requestId = ++memoryRequestIdRef.current;
+    const epochAtStart = playbackEpochRef.current;
     setMemoryBusy(true);
     try {
       const resolved = await fetchStationById(memory.find.stationId);
+      if (
+        !mountedRef.current ||
+        requestId !== memoryRequestIdRef.current ||
+        playbackEpochRef.current !== epochAtStart
+      ) {
+        return;
+      }
       if (!resolved || !resolved.url_resolved) {
         setMemoryError(true);
         return;
       }
       reportFindAction(memory.find, 'station', 'home');
-      onPlay(resolved, [resolved], 'home-memory');
+      playMemoryStation(resolved);
     } catch {
-      setMemoryError(true);
+      if (
+        mountedRef.current &&
+        requestId === memoryRequestIdRef.current &&
+        playbackEpochRef.current === epochAtStart
+      ) {
+        setMemoryError(true);
+      }
     } finally {
-      setMemoryBusy(false);
+      if (mountedRef.current && requestId === memoryRequestIdRef.current) {
+        setMemoryBusy(false);
+      }
     }
   };
   const handleMemoryGlobe = () => {
@@ -446,8 +501,17 @@ export function CalmHome({ station, stations, discoveryStations, moodRails, onPl
         isPlaying={player.current?.stationuuid === visit.memory.find.stationId && player.isPlaying && !player.pending}
         busy={memoryBusy}
         error={memoryError}
+        trackServiceLabel={preferredShortLabel ? t('journal.openTrackInNamed', { service: preferredShortLabel }) : undefined}
         onListen={() => { void handleMemoryListen(); }}
         onShowOnGlobe={handleMemoryGlobe}
+        onFindTrack={
+          cleanTrackQuery(visit.memory.find.track)
+            ? () =>
+                openTrackInService(visit.memory!.find.track, {
+                  onOpen: () => reportFindAction(visit.memory!.find, 'service', 'home')
+                })
+            : undefined
+        }
       />
     )}
     <div className="calm-home-first-row">

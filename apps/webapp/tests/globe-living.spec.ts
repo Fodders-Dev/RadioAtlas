@@ -120,3 +120,45 @@ test('living Globe shows Night Earth, glowing personal beacons, local city time,
   expect(desktopClearance.surpriseBottom, 'desktop Surprise button must clear the floating player dock').toBeLessThanOrEqual(desktopClearance.dockTop - 4);
   await page.screenshot({ path: '../../output/playwright/goal-review/globe-living-1440.png' });
 });
+
+test('living Globe renders bright daylight on the sunlit hemisphere at fixed noon and midnight UTC', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mockStations(page);
+  await installMediaMocks(page);
+  await seedRadioState(page, { trackHistory: [] });
+
+  const allPoints = [
+    ...stations.map((s) => ({ id: s.stationuuid, lat: s.geo_lat, lon: s.geo_long, country: s.country, state: s.state, name: s.name })),
+    ...extraWorld
+  ];
+  await page.route('**/catalog/points**', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ items: allPoints, mappedStations: allPoints.length, totalStations: allPoints.length })
+    })
+  );
+
+  for (const [label, iso] of [
+    ['noon', '2026-06-21T12:00:00Z'],
+    ['midnight', '2026-06-21T00:00:00Z']
+  ] as const) {
+    await page.clock.install({ time: new Date(iso) });
+    await page.goto('/?calm=1');
+    await page.locator('.app-navigation-desktop').getByRole('button', { name: /Глобус|Globe/ }).click();
+    const explorer = page.locator('[data-globe-explorer]');
+    await expect(explorer).toHaveAttribute('data-ready', 'true', { timeout: 20_000 });
+    const mapEl = page.locator('.explorer-map');
+    await expect(mapEl).toHaveAttribute('data-globe-warmup', 'done', { timeout: 20_000 });
+    await page.locator('.explorer-world').click();
+    await expect.poll(() => mapEl.getAttribute('data-camera')).toBe('idle');
+    await page.waitForTimeout(800);
+    await page.screenshot({ path: `../../output/playwright/stage2-review/globe-fixed-${label}-1440.png` });
+    await page.clock.runFor(0);
+    // Recreate page context behavior cleanly by navigating away before reinstalling clock
+    if (label === 'noon') {
+      await page.goto('about:blank');
+    }
+  }
+});

@@ -76,9 +76,11 @@
   display: inline-flex; align-items: center; gap: 6px;
   max-width: calc(100% - 168px); min-height: 36px; padding: 0 12px; border-radius: 18px;
   font-size: 12px; line-height: 1.2; color: var(--calm-ink, var(--text)); pointer-events: none;
+  background: color-mix(in srgb, var(--calm-solid, var(--bg)) 94%, transparent);
+  border: 1px solid color-mix(in srgb, var(--calm-ink, var(--text)) 22%, transparent);
 }
 .explorer-stage-clock strong { flex: none; font-size: 13px; font-weight: 760; font-variant-numeric: tabular-nums; }
-.explorer-clock-meta { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--calm-secondary, var(--muted)); font-size: 11px; }
+.explorer-clock-meta { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: color-mix(in srgb, var(--calm-ink, var(--text)) 76%, var(--calm-solid, var(--bg))); font-size: 11px; font-weight: 560; }
 .explorer-clock-dot { flex: 0 0 8px; width: 8px; height: 8px; border-radius: 50%; background: #f3b557; box-shadow: 0 0 8px #f3b557aa; }
 .explorer-stage-clock[data-phase='night'] .explorer-clock-dot { background: #a8bfff; box-shadow: 0 0 8px #a8bfff99; }
 .explorer-stage-clock[data-phase='dawn'] .explorer-clock-dot,
