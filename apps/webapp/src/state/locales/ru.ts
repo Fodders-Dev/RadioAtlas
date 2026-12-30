@@ -75,6 +75,7 @@ export const ruDictionary = {
     personalCountries: 'Страны из твоих находок', personalFilterEmpty: 'Здесь пока нет сохранённых треков.',
     personalExpand: 'Развернуть', personalCollapse: 'Свернуть', personalAllShort: 'Все', personalMapAction: 'На карте',
     thisPlace: 'Эфиры в этом месте', allGenres: 'Все жанры',
+    spreadOnMap: 'Показать по одной',
     byCity: 'по городу',
     title: 'Эфиры на карте', loading: 'Загружаем станции…', loadError: 'Не удалось загрузить карту и станции.',
     world: 'Мир', countries: 'Страны', legendLabel: 'Жанры на карте', zoomIn: 'Приблизить', zoomOut: 'Отдалить',

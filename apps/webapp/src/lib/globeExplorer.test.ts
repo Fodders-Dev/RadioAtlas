@@ -160,4 +160,29 @@ describe('genre colours and geographic places', () => {
     expect(sibWeight).toBeGreaterThanOrEqual(3.6);
     expect(mskWeight).toBeGreaterThan(sibWeight);
   });
+
+  it('fans co-located stations out along a golden-angle spiral while leaving single stations untouched', async () => {
+    const { spreadCoLocatedPoints } = await import('./globeExplorer');
+    const solo = point('solo', 'Japan', 35.68, 139.65, { genre: 'jazz' });
+    const hub = Array.from({ length: 12 }, (_, i) =>
+      point(`hub-${i}`, 'Russia', 60.0, 30.3, { genre: i % 2 ? 'rock' : 'electronic' })
+    );
+    const spread = spreadCoLocatedPoints([solo, ...hub]);
+    const soloOut = spread.find((p) => p.id === 'solo')!;
+    expect(soloOut).toMatchObject({ lat: 35.68, lon: 139.65, anchorLat: 35.68, anchorLon: 139.65, spread: false });
+
+    const hubOut = spread.filter((p) => p.id.startsWith('hub-'));
+    expect(hubOut).toHaveLength(12);
+    const uniqueCoords = new Set(hubOut.map((p) => `${p.lat.toFixed(5)}:${p.lon.toFixed(5)}`));
+    expect(uniqueCoords.size).toBe(12);
+    for (const item of hubOut) {
+      expect(item.spread).toBe(true);
+      expect(item.anchorLat).toBe(60.0);
+      expect(item.anchorLon).toBe(30.3);
+    }
+    // High-latitude aspect ratio correction: lon spread exceeds lat spread at 60°N (cos 60° = 0.5).
+    const maxDLat = Math.max(...hubOut.map((p) => Math.abs(p.lat - 60.0)));
+    const maxDLon = Math.max(...hubOut.map((p) => Math.abs(p.lon - 30.3)));
+    expect(maxDLon).toBeGreaterThan(maxDLat * 1.4);
+  });
 });

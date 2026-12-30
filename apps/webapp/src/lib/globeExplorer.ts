@@ -125,19 +125,19 @@ export const pluralForm = (count: number, locale: string): 'one' | 'few' | 'many
 // from the selection/on-air reds; colour is never the only cue — the legend
 // and every list row carry the family's name too.
 export const GENRE_COLORS: Record<GenreFamily, string> = {
-  pop: '#f2a93b',
-  rock: '#c4553d',
-  electronic: '#3fa7c8',
-  jazz: '#b2732a',
-  classical: '#e9dcc1',
-  chill: '#7fb69a',
-  hiphop: '#8f6cc4',
-  world: '#d9895a',
-  talk: '#9aa3ad'
+  pop: '#ffb84d',
+  rock: '#f06b52',
+  electronic: '#4fd1f5',
+  jazz: '#e89d42',
+  classical: '#f3e7cf',
+  chill: '#6ed4ad',
+  hiphop: '#ab8cf5',
+  world: '#f29f66',
+  talk: '#b4c0cc'
 };
 
-// A point without a recognised tag: warm muted parchment, so dense clusters never clip to white.
-export const NEUTRAL_POINT_COLOR = '#e2be84';
+// A point without a recognised tag: luminous warm pearl gold.
+export const NEUTRAL_POINT_COLOR = '#f0cc8b';
 
 export const pointColor = (genre: GenreFamily | undefined): string => (genre ? GENRE_COLORS[genre] : NEUTRAL_POINT_COLOR);
 
@@ -197,4 +197,59 @@ export function computePlaceVisWeights(places: ExplorerPlace[]): WeightedExplore
     else if (crowd <= 12) visWeight = Math.max(base, 2.5);
     return { ...place, visWeight: Number(visWeight.toFixed(2)) };
   });
+}
+
+// Golden-angle phyllotaxis constellation spread for city zoom: single stations
+// stay at their exact catalogue coordinate; multi-station hubs fan out into
+// distinct, individually tappable starlight pearls connected by fine rays.
+export type SpreadStationPoint = ExplorerPoint & {
+  anchorLat: number;
+  anchorLon: number;
+  spread: boolean;
+};
+
+const GOLDEN_ANGLE_RAD = 2.39996323;
+
+export function spreadCoLocatedPoints(
+  points: ExplorerPoint[],
+  options: { stepDeg?: number; maxPerHub?: number } = {}
+): SpreadStationPoint[] {
+  const stepDeg = options.stepDeg ?? 0.0085;
+  const maxPerHub = options.maxPerHub ?? 160;
+  const groups = new Map<string, ExplorerPoint[]>();
+  for (const point of points) {
+    const key = `${point.lon}:${point.lat}`;
+    const bucket = groups.get(key);
+    if (bucket) bucket.push(point);
+    else groups.set(key, [point]);
+  }
+
+  const out: SpreadStationPoint[] = [];
+  for (const bucket of groups.values()) {
+    if (bucket.length === 1) {
+      const only = bucket[0]!;
+      out.push({ ...only, anchorLat: only.lat, anchorLon: only.lon, spread: false });
+      continue;
+    }
+    const anchor = bucket[0]!;
+    const cosLat = Math.max(0.25, Math.cos((anchor.lat * Math.PI) / 180));
+    const shown = bucket.slice(0, maxPerHub);
+    for (let i = 0; i < shown.length; i += 1) {
+      const item = shown[i]!;
+      const angle = i * GOLDEN_ANGLE_RAD;
+      const rLat = stepDeg * Math.sqrt(i + 1);
+      const rLon = rLat / cosLat;
+      const nextLat = Math.max(-85, Math.min(85, anchor.lat + rLat * Math.sin(angle)));
+      const nextLon = anchor.lon + rLon * Math.cos(angle);
+      out.push({
+        ...item,
+        lat: nextLat,
+        lon: nextLon,
+        anchorLat: anchor.lat,
+        anchorLon: anchor.lon,
+        spread: true
+      });
+    }
+  }
+  return out;
 }

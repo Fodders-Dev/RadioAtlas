@@ -75,6 +75,7 @@ export const enDictionary = {
     personalCountries: 'Countries in your finds', personalFilterEmpty: 'No saved tracks from this place yet.',
     personalExpand: 'Expand', personalCollapse: 'Collapse', personalAllShort: 'All', personalMapAction: 'On map',
     thisPlace: 'Stations at this place', allGenres: 'All genres',
+    spreadOnMap: 'Show each on map',
     byCity: 'city-level location',
     title: 'Stations on the map', loading: 'Loading stations…', loadError: 'Could not load the map and stations.',
     world: 'World', countries: 'Countries', legendLabel: 'Genres on the map', zoomIn: 'Zoom in', zoomOut: 'Zoom out',

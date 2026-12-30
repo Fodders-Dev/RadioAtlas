@@ -87,16 +87,16 @@ test('calm globe: country list, selection, explicit play, heart and find', async
   await expect(page.locator('[data-result-count]')).toHaveText('4 эфира');
   await expect(page.locator('.explorer-row')).toHaveCount(4);
   expect(await audioSrc(page)).toBeNull();
-  expect(await panelHeight(page)).toBe(256);
+  expect(await panelHeight(page)).toBe(312);
   const firstTwoRowsFit = await page.evaluate(() => {
     const list = document.querySelector('.explorer-results')?.getBoundingClientRect();
-    const rows = [...document.querySelectorAll<HTMLElement>('.explorer-row')].slice(0, 2);
-    return Boolean(list && rows.length === 2 && rows.every((row) => {
+    const rows = [...document.querySelectorAll<HTMLElement>('.explorer-row')].slice(0, 3);
+    return Boolean(list && rows.length === 3 && rows.every((row) => {
       const bounds = row.getBoundingClientRect();
-      return bounds.top >= list.top && bounds.bottom <= list.bottom;
+      return bounds.top >= list.top - 1 && bounds.bottom <= list.bottom + 1;
     }));
   });
-  expect(firstTwoRowsFit, 'two full station rows must fit before the list scrolls').toBe(true);
+  expect(firstTwoRowsFit, 'three full station rows must fit before the list scrolls').toBe(true);
   await assertTargets(page);
 
   // Name → the compact card (140px), the map keeps the deck clear, still silent.
@@ -192,7 +192,7 @@ test('calm globe: country list, selection, explicit play, heart and find', async
   // tolerance — otherwise the gesture lands as a CLICK on the dot under the
   // cursor, the card opens and the list title is gone (seen on CI once).
   const canvas = page.locator('.explorer-map canvas');
-  await expect.poll(() => panelHeight(page)).toBe(256);
+  await expect.poll(() => panelHeight(page)).toBe(312);
   await expect.poll(() => canvas.evaluate(el => el.clientHeight === el.closest<HTMLElement>('.explorer-map')!.clientHeight)).toBe(true);
   const map = (await canvas.boundingBox())!;
   await page.mouse.move(map.x + map.width / 2, map.y + map.height / 2);
@@ -314,7 +314,12 @@ test('calm globe: one geographic dot opens all co-located streams; genre filteri
   expect(Number(await map.getAttribute('data-zoom'))).toBeCloseTo(3.1, 1);
   expect(await audioSrc(page)).toBeNull();
   // Every source is reachable in the same place, including the last page.
-  for (let i = 0; i < 4; i++) await page.locator('.explorer-load-more').click();
+  for (let i = 0; i < 6; i++) {
+    const more = page.locator('.explorer-load-more');
+    if (!(await more.isVisible().catch(() => false))) break;
+    await more.click();
+    await page.waitForTimeout(80);
+  }
   await expect(page.locator('.explorer-row')).toHaveCount(99);
   await page.locator('.explorer-row-name').last().click();
   await expect(page.locator('[data-selected-station]')).toHaveAttribute('data-selected-station', 'pile-97');
@@ -359,14 +364,24 @@ test('calm globe: a dense place keeps its expanded list position across Feed and
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await expect(page.locator('.explorer-title strong')).toHaveText('Эфиры в этом месте');
   const results = page.locator('[data-explorer-results]');
-  for (let i = 0; i < 4; i++) await page.locator('.explorer-load-more').click();
+  for (let i = 0; i < 6; i++) {
+    const more = page.locator('.explorer-load-more');
+    if (!(await more.isVisible().catch(() => false))) break;
+    await more.click();
+    await page.waitForTimeout(80);
+  }
   await expect(page.locator('.explorer-row')).toHaveCount(99);
   await expect.poll(() => page.locator('.explorer-row').evaluateAll((rows) => rows.map((row) => row.getAttribute('data-point-id')))).toEqual(['uuid-berlin', ...pileIds]);
   await page.locator('[data-explorer-legend]').getByRole('button', { name: 'Джаз, соул, блюз', exact: true }).click();
   await expect(results).toHaveJSProperty('scrollTop', 0);
   await page.locator('[data-explorer-legend]').getByRole('button', { name: 'Все жанры', exact: true }).click();
   await expect(page.locator('.explorer-row')).toHaveCount(20);
-  for (let i = 0; i < 4; i++) await page.locator('.explorer-load-more').click();
+  for (let i = 0; i < 6; i++) {
+    const more = page.locator('.explorer-load-more');
+    if (!(await more.isVisible().catch(() => false))) break;
+    await more.click();
+    await page.waitForTimeout(80);
+  }
   await expect(page.locator('.explorer-row')).toHaveCount(99);
   await results.evaluate((element) => {
     element.scrollTop = element.scrollHeight;
@@ -768,4 +783,79 @@ test('calm globe: a country without located stations offers its catalogue list i
   expect(await audioSrc(page), 'opening the list never starts sound').toBeNull();
   await sheet.getByRole('button', { name: /Закрыть|Close/ }).click();
   await expect(allCountry).toBeFocused();
+});
+
+test('calm globe: starlight beacons, golden-angle city constellation, 2-col tablet portrait list, and landscape inline search', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await start(page);
+  const berlin = stations.find((s) => s.stationuuid === 'uuid-berlin')!;
+  const genres = ['rock', 'jazz', 'electronic', 'chill', 'pop', 'hiphop'] as const;
+  const hubItems = Array.from({ length: 18 }, (_, i) => ({
+    id: `const-${i}`,
+    lat: berlin.geo_lat,
+    lon: berlin.geo_long,
+    country: 'Germany',
+    state: 'Berlin',
+    name: `Constellation FM ${i + 1}`,
+    genre: genres[i % genres.length]
+  }));
+  await page.route('**/catalog/points**', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        items: [
+          ...stations.map((s) => ({ id: s.stationuuid, lat: s.geo_lat, lon: s.geo_long, country: s.country, state: s.state, name: s.name })),
+          ...hubItems
+        ],
+        mappedStations: stations.length + hubItems.length,
+        totalStations: stations.length + hubItems.length
+      })
+    })
+  );
+  await page.route('**/catalog/stations/**', (route) => {
+    const id = decodeURIComponent(new URL(route.request().url()).pathname.split('/').pop() || '');
+    const found = stations.find((s) => s.stationuuid === id) || (id.startsWith('const-')
+      ? { ...berlin, stationuuid: id, name: `Constellation FM ${Number(id.split('-')[1]) + 1}` }
+      : null);
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ item: found }) });
+  });
+
+  await openGlobe(page);
+  await page.locator('.explorer-world').click();
+  const map = page.locator('.explorer-map');
+  await expect(map).toHaveAttribute('data-camera', 'idle');
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: '../../output/playwright/globe-ux-review/world-beacons-390.png' });
+
+  // Switch to Germany, open Berlin hub, then tap "Показать по одной" to bloom the city constellation.
+  await page.locator('.explorer-country-switch').click();
+  await page.locator('.calm-country-options button', { hasText: 'Germany' }).click();
+  await expect(page.locator('.explorer-title strong')).toHaveText('Germany');
+  await expect(map).toHaveAttribute('data-camera', 'idle');
+  await page.waitForTimeout(700);
+  const canvasBox = (await page.locator('.explorer-map canvas').boundingBox())!;
+  await page.mouse.click(canvasBox.x + canvasBox.width / 2, canvasBox.y + canvasBox.height / 2);
+  await expect(page.locator('.explorer-title strong')).toHaveText('Эфиры в этом месте');
+  const spreadBtn = page.locator('[data-spread-on-map]');
+  await expect(spreadBtn).toBeVisible();
+  await spreadBtn.click();
+  await expect.poll(async () => Number(await map.getAttribute('data-zoom'))).toBeGreaterThanOrEqual(7.8);
+  await expect(map).toHaveAttribute('data-camera', 'idle');
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: '../../output/playwright/globe-ux-review/city-constellation-390.png' });
+
+  // Tablet portrait 834x1112: 2-column station card grid.
+  await page.setViewportSize({ width: 834, height: 1112 });
+  await page.waitForTimeout(350);
+  const cols = await page.evaluate(() => getComputedStyle(document.querySelector('.explorer-results')!).gridTemplateColumns);
+  expect(cols.split(' ').length, 'tablet portrait uses 2-column card grid').toBe(2);
+  await page.screenshot({ path: '../../output/playwright/globe-ux-review/tablet-portrait-834.png' });
+
+  // Tablet landscape 1024x768: search field visible inline without expanding.
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.waitForTimeout(350);
+  await expect(page.locator('.explorer-search-field input')).toBeVisible();
+  await page.screenshot({ path: '../../output/playwright/globe-ux-review/tablet-landscape-1024.png' });
 });

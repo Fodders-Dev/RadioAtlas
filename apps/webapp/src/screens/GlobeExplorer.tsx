@@ -720,6 +720,16 @@ export const GlobeExplorer = () => {
         <Icon name="search" />
       </button>
       <button
+        className="explorer-icon explorer-expand-toggle"
+        type="button"
+        data-panel-expand-btn
+        aria-expanded={expanded}
+        aria-label={expanded ? t('mapExplorer.collapse') : t('mapExplorer.expand')}
+        onClick={() => setPanelSize(expanded ? 'normal' : 'expanded')}
+      >
+        <Icon name={expanded ? 'down' : 'list'} />
+      </button>
+      <button
         className="explorer-icon explorer-map-toggle"
         type="button"
         aria-label={collapsed ? t('mapExplorer.showList') : t('mapExplorer.moreMap')}
@@ -859,6 +869,14 @@ export const GlobeExplorer = () => {
         }}
         onClickCapture={onPanelClickCapture}
       >
+        <div
+          className="explorer-grabber"
+          data-panel-grabber
+          data-panel-drag
+          aria-hidden="true"
+        >
+          <span />
+        </div>
         <div className="explorer-mode-switch" role="group" aria-label={t('mapExplorer.modeSwitchLabel')}>
           <button className="explorer-mode-option" type="button" data-atlas-mode="stations" aria-pressed={!isPersonalMode} onClick={() => setAtlasMode(false)}>
             {t('mapExplorer.stationsMode')}
@@ -997,44 +1015,56 @@ export const GlobeExplorer = () => {
             ) : null}
             {!isPersonalMode ? (
             <>
-            {expanded ? (
-              <label className="explorer-search-field">
-                <Icon name="search" />
-                <input
-                  ref={queryRef}
-                  type="search"
-                  aria-label={t('mapExplorer.searchLabel')}
-                  placeholder={t('mapExplorer.searchPlaceholder')}
-                  value={query}
-                  autoComplete="off"
-                  onChange={(event) => {
-                    setQuery(event.target.value);
+            <label className={`explorer-search-field${expanded ? '' : ' is-desktop-only'}`}>
+              <Icon name="search" />
+              <input
+                ref={queryRef}
+                type="search"
+                aria-label={t('mapExplorer.searchLabel')}
+                placeholder={t('mapExplorer.searchPlaceholder')}
+                value={query}
+                autoComplete="off"
+                onChange={(event) => {
+                  setQuery(event.target.value);
+                  setLimit(PAGE);
+                  resetListPosition();
+                }}
+              />
+              {query ? (
+                <button
+                  className="explorer-icon"
+                  type="button"
+                  aria-label={t('mapExplorer.clearSearch')}
+                  onClick={() => {
+                    setQuery('');
                     setLimit(PAGE);
                     resetListPosition();
+                    queryRef.current?.focus();
                   }}
-                />
-                {query ? (
-                  <button
-                    className="explorer-icon"
-                    type="button"
-                    aria-label={t('mapExplorer.clearSearch')}
-                    onClick={() => {
-                      setQuery('');
-                      setLimit(PAGE);
-                      resetListPosition();
-                      queryRef.current?.focus();
-                    }}
-                  >
-                    <Icon name="close" />
-                  </button>
-                ) : null}
-              </label>
-            ) : null}
+                >
+                  <Icon name="close" />
+                </button>
+              ) : null}
+            </label>
             <div className="explorer-list-meta" data-unlocated={unlocatedHere > 0 ? 'true' : undefined}>
               <span className={unlocatedHere > 0 ? 'explorer-map-count' : undefined}>
                 {unlocatedHere > 0 ? <span>{t('mapExplorer.onMap')}: </span> : null}
                 <span data-result-count>{listReady ? countLabel(results.length) : ''}</span>
               </span>
+              {listTitle === 'place' && placePoint && results.length > 1 ? (
+                <button
+                  className="explorer-text explorer-spread-action"
+                  type="button"
+                  data-spread-on-map
+                  onClick={() => {
+                    fly(placePoint, 8.2);
+                    setPanelSize('normal');
+                  }}
+                >
+                  <Icon name="spark" />
+                  <span>{t('mapExplorer.spreadOnMap')}</span>
+                </button>
+              ) : null}
               {unlocatedHere > 0 ? (
                 <button
                   ref={unlocatedTriggerRef}
@@ -1058,7 +1088,15 @@ export const GlobeExplorer = () => {
               className="explorer-results"
               ref={listRef}
               onScroll={(event) => {
-                scrollTopRef.current = event.currentTarget.scrollTop;
+                const el = event.currentTarget;
+                scrollTopRef.current = el.scrollTop;
+                if (
+                  results.length > limit &&
+                  el.scrollTop > 24 &&
+                  el.scrollTop + el.clientHeight >= el.scrollHeight - 100
+                ) {
+                  setLimit((value) => value + PAGE);
+                }
               }}
               tabIndex={0}
               aria-label={t('mapExplorer.listLabel')}
