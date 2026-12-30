@@ -317,8 +317,9 @@ test('calm globe: one geographic dot opens all co-located streams; genre filteri
   for (let i = 0; i < 6; i++) {
     const more = page.locator('.explorer-load-more');
     if (!(await more.isVisible().catch(() => false))) break;
+    const before = await page.locator('.explorer-row').count();
     await more.click();
-    await page.waitForTimeout(80);
+    await expect.poll(() => page.locator('.explorer-row').count()).toBeGreaterThan(before);
   }
   await expect(page.locator('.explorer-row')).toHaveCount(99);
   await page.locator('.explorer-row-name').last().click();
@@ -367,8 +368,9 @@ test('calm globe: a dense place keeps its expanded list position across Feed and
   for (let i = 0; i < 6; i++) {
     const more = page.locator('.explorer-load-more');
     if (!(await more.isVisible().catch(() => false))) break;
+    const before = await page.locator('.explorer-row').count();
     await more.click();
-    await page.waitForTimeout(80);
+    await expect.poll(() => page.locator('.explorer-row').count()).toBeGreaterThan(before);
   }
   await expect(page.locator('.explorer-row')).toHaveCount(99);
   await expect.poll(() => page.locator('.explorer-row').evaluateAll((rows) => rows.map((row) => row.getAttribute('data-point-id')))).toEqual(['uuid-berlin', ...pileIds]);
@@ -379,8 +381,9 @@ test('calm globe: a dense place keeps its expanded list position across Feed and
   for (let i = 0; i < 6; i++) {
     const more = page.locator('.explorer-load-more');
     if (!(await more.isVisible().catch(() => false))) break;
+    const before = await page.locator('.explorer-row').count();
     await more.click();
-    await page.waitForTimeout(80);
+    await expect.poll(() => page.locator('.explorer-row').count()).toBeGreaterThan(before);
   }
   await expect(page.locator('.explorer-row')).toHaveCount(99);
   await results.evaluate((element) => {
@@ -848,14 +851,38 @@ test('calm globe: starlight beacons, golden-angle city constellation, 2-col tabl
 
   // Tablet portrait 834x1112: 2-column station card grid.
   await page.setViewportSize({ width: 834, height: 1112 });
-  await page.waitForTimeout(350);
+  await expect.poll(() =>
+    page.evaluate(() => {
+      const stage = document.querySelector('.explorer-stage')?.getBoundingClientRect();
+      const canvas = document.querySelector('.explorer-map canvas')?.getBoundingClientRect();
+      return Boolean(
+        stage && canvas &&
+        Math.abs(stage.width - canvas.width) < 2 &&
+        Math.abs(stage.height - canvas.height) < 2 &&
+        Math.abs(stage.bottom - canvas.bottom) < 2
+      );
+    })
+  ).toBe(true);
+  await page.waitForTimeout(900);
   const cols = await page.evaluate(() => getComputedStyle(document.querySelector('.explorer-results')!).gridTemplateColumns);
   expect(cols.split(' ').length, 'tablet portrait uses 2-column card grid').toBe(2);
   await page.screenshot({ path: '../../output/playwright/globe-ux-review/tablet-portrait-834.png' });
 
   // Tablet landscape 1024x768: search field visible inline without expanding.
   await page.setViewportSize({ width: 1024, height: 768 });
-  await page.waitForTimeout(350);
+  await expect.poll(() =>
+    page.evaluate(() => {
+      const stage = document.querySelector('.explorer-stage')?.getBoundingClientRect();
+      const canvas = document.querySelector('.explorer-map canvas')?.getBoundingClientRect();
+      return Boolean(
+        stage && canvas &&
+        Math.abs(stage.width - canvas.width) < 2 &&
+        Math.abs(stage.height - canvas.height) < 2 &&
+        Math.abs(stage.bottom - canvas.bottom) < 2
+      );
+    })
+  ).toBe(true);
+  await page.waitForTimeout(900);
   await expect(page.locator('.explorer-search-field input')).toBeVisible();
   await page.screenshot({ path: '../../output/playwright/globe-ux-review/tablet-landscape-1024.png' });
 });

@@ -1088,15 +1088,7 @@ export const GlobeExplorer = () => {
               className="explorer-results"
               ref={listRef}
               onScroll={(event) => {
-                const el = event.currentTarget;
-                scrollTopRef.current = el.scrollTop;
-                if (
-                  results.length > limit &&
-                  el.scrollTop > 24 &&
-                  el.scrollTop + el.clientHeight >= el.scrollHeight - 100
-                ) {
-                  setLimit((value) => value + PAGE);
-                }
+                scrollTopRef.current = event.currentTarget.scrollTop;
               }}
               tabIndex={0}
               aria-label={t('mapExplorer.listLabel')}

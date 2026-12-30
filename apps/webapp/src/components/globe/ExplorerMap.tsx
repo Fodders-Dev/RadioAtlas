@@ -877,6 +877,16 @@ export const ExplorerMap = ({
       }, 80);
     });
     observer.observe(host);
+    const stageEl = host.parentElement;
+    const onStageTransitionEnd = (event: TransitionEvent) => {
+      if (event.target !== stageEl || event.propertyName !== 'bottom') return;
+      if (resizeTimer !== null) {
+        window.clearTimeout(resizeTimer);
+        resizeTimer = null;
+      }
+      settleResize();
+    };
+    stageEl?.addEventListener('transitionend', onStageTransitionEnd);
     map.on('moveend', () => {
       if (resizePending) requestAnimationFrame(settleResize);
     });
@@ -900,6 +910,7 @@ export const ExplorerMap = ({
       if (arcClearTimerRef.current !== null) window.clearTimeout(arcClearTimerRef.current);
       if (resizeTimer !== null) window.clearTimeout(resizeTimer);
       observer.disconnect();
+      stageEl?.removeEventListener('transitionend', onStageTransitionEnd);
       host.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('pointercancel', onPointerUp);
