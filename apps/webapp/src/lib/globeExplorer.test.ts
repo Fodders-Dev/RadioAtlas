@@ -142,4 +142,22 @@ describe('genre colours and geographic places', () => {
     expect(streams[0].genre).toBe('jazz');
     expect(groupMapPlaces(streams.filter(p => p.genre === 'rock'))[0]).toMatchObject({ count: 49, genre: 'rock' });
   });
+
+  it('boosts sparse isolated stations above dense singletons while keeping major hubs largest', async () => {
+    const { computePlaceVisWeights, groupMapPlaces } = await import('./globeExplorer');
+    const denseEurope = Array.from({ length: 20 }, (_, i) =>
+      point(`eu-${i}`, 'Germany', 50 + (i % 5) * 0.4, 8 + Math.floor(i / 5) * 0.4)
+    );
+    const siberiaSolo = point('sib-1', 'Russia', 62.03, 129.73);
+    const moscowHub = Array.from({ length: 200 }, (_, i) =>
+      point(`msk-${i}`, 'Russia', 55.75, 37.62)
+    );
+    const weighted = computePlaceVisWeights(groupMapPlaces([...denseEurope, siberiaSolo, ...moscowHub]));
+    const euWeight = weighted.find((p) => p.id === 'eu-0')!.visWeight;
+    const sibWeight = weighted.find((p) => p.id === 'sib-1')!.visWeight;
+    const mskWeight = weighted.find((p) => p.count === 200)!.visWeight;
+    expect(sibWeight).toBeGreaterThan(euWeight);
+    expect(sibWeight).toBeGreaterThanOrEqual(3.6);
+    expect(mskWeight).toBeGreaterThan(sibWeight);
+  });
 });

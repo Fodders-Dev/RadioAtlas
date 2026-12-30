@@ -9,7 +9,6 @@ import {
   type PaletteTone
 } from '../lib/artworkColor';
 import { getProxiedAssetUrl } from '../lib/assetUrl';
-import { resolveSceneArtworkUrl } from '../lib/sceneArtwork';
 import './StationBackdrop.css';
 
 // Phase 1 station-backdrop engine (generalizes the old FullPlayerBackdrop). A
@@ -52,27 +51,8 @@ export const StationBackdrop = ({
 }: StationBackdropProps) => {
   const energyRef = useRef<HTMLDivElement>(null);
 
-  const stationArtworkUrl = stationArtworkUrlOf(station);
-  const [sceneImage, setSceneImage] = useState({ stationId: '', url: '' });
-  const sceneUrl = sceneImage.stationId === station?.stationuuid ? sceneImage.url : '';
-  const artworkUrl = sceneUrl || stationArtworkUrl;
+  const artworkUrl = stationArtworkUrlOf(station);
   const seed = seedOf(station);
-
-  useEffect(() => {
-    let alive = true;
-    if (!station?.stationuuid) {
-      return () => {
-        alive = false;
-      };
-    }
-    const stationId = station.stationuuid;
-    void resolveSceneArtworkUrl(stationId).then((url) => {
-      if (alive && url) setSceneImage({ stationId, url });
-    });
-    return () => {
-      alive = false;
-    };
-  }, [station?.stationuuid]);
 
   // Immediate, never-empty palette from station identity; upgraded below.
   const generated = useMemo(() => createGeneratedArtworkPalette(seed), [seed]);
@@ -136,7 +116,7 @@ export const StationBackdrop = ({
       className="station-backdrop"
       data-active={active ? 'true' : 'false'}
       data-has-artwork={blurSrc ? 'true' : 'false'}
-      data-visual-source={sceneUrl ? 'scene' : artworkUrl ? 'station' : 'generated'}
+      data-visual-source={artworkUrl ? 'station' : 'generated'}
       data-palette-source={extracted ? 'artwork' : 'generated'}
       data-full-player-backdrop
       aria-hidden="true"

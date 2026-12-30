@@ -4,6 +4,7 @@ import type {
   PassportRoutePoint,
   PassportStyleId
 } from './musicPassport';
+import { drawWorldMapOnCanvas, loadWorldRings, type WorldRing } from './worldMapGeometry';
 
 type ThemeTokens = {
   bgTop: string;
@@ -138,19 +139,23 @@ type StampInput = {
   count: number;
 };
 
-// Lightweight stylized continental silhouettes in equirectangular lon/lat degrees.
-const CONTINENT_SILHOUETTES: ReadonlyArray<ReadonlyArray<readonly [number, number]>> = [
-  // North America
-  [[-168, 66], [-140, 70], [-95, 70], [-60, 52], [-75, 36], [-81, 25], [-98, 22], [-86, 14], [-80, 9], [-92, 15], [-108, 24], [-125, 48], [-152, 60]],
-  // South America
-  [[-80, 10], [-60, 5], [-36, -6], [-42, -23], [-54, -35], [-66, -54], [-74, -44], [-72, -18], [-81, -4]],
-  // Europe & Eurasia
-  [[-10, 36], [-8, 44], [0, 50], [10, 58], [26, 70], [60, 72], [115, 74], [170, 66], [148, 52], [130, 38], [120, 22], [104, 10], [88, 22], [72, 20], [56, 26], [38, 32], [26, 40], [14, 38]],
-  // Africa
-  [[-16, 16], [-10, 34], [12, 36], [32, 30], [44, 12], [50, 4], [40, -16], [28, -34], [18, -34], [12, -16], [8, 4], [-8, 5]],
-  // Australia
-  [[114, -22], [132, -12], [150, -20], [152, -34], [138, -36], [116, -34]]
-];
+// Subtle deterministic archival paper grain overlay (zero external textures).
+const drawPaperGrain = (ctx: CanvasRenderingContext2D, W: number, H: number, dark: boolean) => {
+  ctx.save();
+  let seed = 0x51a7c3;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  ctx.fillStyle = dark ? 'rgba(255,244,218,0.032)' : 'rgba(54,42,30,0.032)';
+  for (let i = 0; i < 4200; i += 1) {
+    const px = rand() * W;
+    const py = rand() * H;
+    const sz = rand() > 0.72 ? 2 : 1;
+    ctx.fillRect(px, py, sz, sz);
+  }
+  ctx.restore();
+};
 
 const drawRoundedRect = (
   ctx: CanvasRenderingContext2D,
@@ -223,6 +228,7 @@ const drawRouteMapPanel = (
   t: ThemeTokens,
   style: PassportStyleId,
   routePoints: readonly PassportRoutePoint[],
+  rings: ReadonlyArray<WorldRing> | null,
   x: number,
   y: number,
   w: number,
@@ -230,7 +236,9 @@ const drawRouteMapPanel = (
 ) => {
   ctx.save();
   drawRoundedRect(ctx, x, y, w, h, 26);
-  ctx.fillStyle = style === 'paper' ? 'rgba(92, 74, 54, 0.05)' : 'rgba(255, 255, 255, 0.035)';
+  ctx.fillStyle = style === 'paper' || style === 'obi-strip' || style === 'air-mail'
+    ? 'rgba(92, 74, 54, 0.05)'
+    : 'rgba(255, 255, 255, 0.035)';
   ctx.fill();
   ctx.strokeStyle = t.line;
   ctx.lineWidth = 1.5;
@@ -257,17 +265,9 @@ const drawRouteMapPanel = (
   }
   ctx.globalAlpha = 1;
 
-  // Stylized landmass silhouettes
-  ctx.fillStyle = t.land;
-  for (const poly of CONTINENT_SILHOUETTES) {
-    ctx.beginPath();
-    poly.forEach(([lon, lat], idx) => {
-      const [px, py] = projectPoint(lat, lon, x + 16, y + 12, w - 32, h - 24);
-      if (idx === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    });
-    ctx.closePath();
-    ctx.fill();
+  // Real Natural Earth coastlines
+  if (rings && rings.length > 0) {
+    drawWorldMapOnCanvas(ctx, rings, x + 16, y + 12, w - 32, h - 24, t.land, t.line);
   }
 
   // Flight arcs between real listener route points
@@ -425,6 +425,7 @@ const renderObiStripEdition = (
   ctx: CanvasRenderingContext2D,
   passport: MusicPassportSummary,
   options: { style: PassportStyleId; month: PassportMonthRecap | null; labels: PassportCanvasLabels },
+  rings: ReadonlyArray<WorldRing> | null,
   W: number,
   H: number
 ): Promise<Blob | null> => {
@@ -561,11 +562,12 @@ const renderObiStripEdition = (
 
   // Route atlas at bottom
   const routePoints = options.month ? options.month.routePoints : passport.routePoints;
-  drawRouteMapPanel(ctx, t, 'obi-strip', routePoints, x0, 948, contentW, 250);
+  drawRouteMapPanel(ctx, t, 'obi-strip', routePoints, rings, x0, 948, contentW, 250);
 
   ctx.fillStyle = t.muted;
   ctx.font = '600 20px system-ui, -apple-system, sans-serif';
   ctx.fillText(options.labels.footer, x0, H - 72);
+  drawPaperGrain(ctx, W, H, false);
 
   return new Promise<Blob | null>((resolve) => {
     ctx.canvas.toBlob((blob) => resolve(blob), 'image/png');
@@ -576,6 +578,7 @@ const renderAirMailEdition = (
   ctx: CanvasRenderingContext2D,
   passport: MusicPassportSummary,
   options: { style: PassportStyleId; month: PassportMonthRecap | null; labels: PassportCanvasLabels },
+  rings: ReadonlyArray<WorldRing> | null,
   W: number,
   H: number
 ): Promise<Blob | null> => {
@@ -636,49 +639,47 @@ const renderAirMailEdition = (
   ctx.font = `italic 700 ${Math.min(titleSize, 66)}px Georgia, serif`;
   ctx.fillText(options.labels.title, 80, 326);
 
-  // Perforated linocut radio-tower postage stamp top-right
+  // Perforated Swiss typographic postage stamp top-right
   ctx.save();
   ctx.translate(W - 196, 194);
   ctx.rotate(0.055);
   ctx.fillStyle = '#fdf6e6';
   ctx.fillRect(-92, -110, 184, 220);
-  ctx.strokeStyle = '#b6362c';
+  ctx.strokeStyle = '#1d3b66';
   ctx.lineWidth = 3;
   ctx.setLineDash([8, 6]);
   ctx.strokeRect(-92, -110, 184, 220);
   ctx.setLineDash([]);
   ctx.strokeRect(-76, -94, 152, 188);
+  ctx.strokeStyle = '#b6362c';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(-64, -58);
+  ctx.lineTo(64, -58);
+  ctx.stroke();
   ctx.fillStyle = '#1d3b66';
-  ctx.fillRect(-68, 46, 136, 38);
-  ctx.fillStyle = '#fdf6e6';
   ctx.textAlign = 'center';
-  ctx.font = '800 20px system-ui, sans-serif';
-  ctx.fillText('75 ★ AIR', 0, 72);
-  // Radio tower
-  ctx.strokeStyle = '#b6362c';
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.moveTo(0, -34);
-  ctx.lineTo(-34, 38);
-  ctx.moveTo(0, -34);
-  ctx.lineTo(34, 38);
-  ctx.moveTo(-22, 14);
-  ctx.lineTo(22, 14);
-  ctx.moveTo(-12, -8);
-  ctx.lineTo(12, -8);
-  ctx.stroke();
+  ctx.font = '800 18px system-ui, sans-serif';
+  ctx.fillText('AIR MAIL', 0, -70);
   ctx.fillStyle = '#b6362c';
-  ctx.beginPath();
-  ctx.arc(0, -40, 7, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = '#b6362c';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.arc(0, -40, 20, Math.PI * 1.15, Math.PI * 1.85);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(0, -40, 34, Math.PI * 1.15, Math.PI * 1.85);
-  ctx.stroke();
+  ctx.font = '700 72px Georgia, serif';
+  ctx.fillText('75', 0, 8);
+  ctx.fillStyle = '#1d3b66';
+  ctx.font = '800 17px system-ui, sans-serif';
+  ctx.fillText('STARS ★', 0, 34);
+  ctx.fillRect(-68, 48, 136, 38);
+  ctx.fillStyle = '#fdf6e6';
+  ctx.font = '700 19px ui-monospace, monospace';
+  ctx.fillText(passport.serialCode.split('·')[1]?.trim() || 'ATLAS', 0, 74);
+  // Subtle wavy postal cancellation lines
+  ctx.strokeStyle = 'rgba(29, 59, 102, 0.28)';
+  ctx.lineWidth = 2;
+  for (const wy of [-32, -18, -4]) {
+    ctx.beginPath();
+    ctx.moveTo(-112, wy);
+    ctx.bezierCurveTo(-72, wy - 10, -40, wy + 10, -6, wy);
+    ctx.stroke();
+  }
   ctx.restore();
 
   // Flight manifest grid
@@ -718,7 +719,7 @@ const renderAirMailEdition = (
 
   // Route atlas
   const routePoints = options.month ? options.month.routePoints : passport.routePoints;
-  drawRouteMapPanel(ctx, t, 'air-mail', routePoints, 80, 582, W - 160, 260);
+  drawRouteMapPanel(ctx, t, 'air-mail', routePoints, rings, 80, 582, W - 160, 260);
 
   // Visa stamps
   const stamps: StampInput[] = (options.month ? options.month.countryStamps : passport.countries)
@@ -788,6 +789,7 @@ const renderAirMailEdition = (
   ctx.fillStyle = t.muted;
   ctx.font = '600 20px system-ui, sans-serif';
   ctx.fillText(options.labels.footer, 80, H - 72);
+  drawPaperGrain(ctx, W, H, false);
 
   return new Promise<Blob | null>((resolve) => {
     ctx.canvas.toBlob((blob) => resolve(blob), 'image/png');
@@ -798,6 +800,7 @@ const renderBrassAtlasEdition = (
   ctx: CanvasRenderingContext2D,
   passport: MusicPassportSummary,
   options: { style: PassportStyleId; month: PassportMonthRecap | null; labels: PassportCanvasLabels },
+  rings: ReadonlyArray<WorldRing> | null,
   W: number,
   H: number
 ): Promise<Blob | null> => {
@@ -925,7 +928,7 @@ const renderBrassAtlasEdition = (
 
   // Route atlas chart
   const routePoints = options.month ? options.month.routePoints : passport.routePoints;
-  drawRouteMapPanel(ctx, t, 'brass-atlas', routePoints, 96, 586, W - 192, 310);
+  drawRouteMapPanel(ctx, t, 'brass-atlas', routePoints, rings, 96, 586, W - 192, 310);
 
   // Credits + embossed brass wax seal
   const topStation = options.month?.topStationName || passport.topStations[0]?.stationName || '—';
@@ -973,6 +976,7 @@ const renderBrassAtlasEdition = (
   ctx.fillStyle = t.muted;
   ctx.font = '600 20px ui-monospace, monospace';
   ctx.fillText(options.labels.footer, 96, H - 84);
+  drawPaperGrain(ctx, W, H, true);
 
   return new Promise<Blob | null>((resolve) => {
     ctx.canvas.toBlob((blob) => resolve(blob), 'image/png');
@@ -996,9 +1000,11 @@ export const renderPassportPostcardPng = async (
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
 
-  if (options.style === 'obi-strip') return renderObiStripEdition(ctx, passport, options, W, H);
-  if (options.style === 'air-mail') return renderAirMailEdition(ctx, passport, options, W, H);
-  if (options.style === 'brass-atlas') return renderBrassAtlasEdition(ctx, passport, options, W, H);
+  const rings = await loadWorldRings().catch(() => null);
+
+  if (options.style === 'obi-strip') return renderObiStripEdition(ctx, passport, options, rings, W, H);
+  if (options.style === 'air-mail') return renderAirMailEdition(ctx, passport, options, rings, W, H);
+  if (options.style === 'brass-atlas') return renderBrassAtlasEdition(ctx, passport, options, rings, W, H);
 
   const t = STYLE_TOKENS[options.style] ?? STYLE_TOKENS.paper;
 
@@ -1089,7 +1095,7 @@ export const renderPassportPostcardPng = async (
 
   // Collector world route map panel
   const routePoints = options.month ? options.month.routePoints : passport.routePoints;
-  drawRouteMapPanel(ctx, t, options.style, routePoints, 96, 488, W - 192, 232);
+  drawRouteMapPanel(ctx, t, options.style, routePoints, rings, 96, 488, W - 192, 232);
 
   // Tilted passport visa stamps
   const stamps: StampInput[] = options.month
@@ -1184,6 +1190,7 @@ export const renderPassportPostcardPng = async (
   ctx.fillStyle = t.muted;
   ctx.font = '600 22px system-ui, -apple-system, sans-serif';
   ctx.fillText(options.labels.footer, 96, H - 84);
+  drawPaperGrain(ctx, W, H, options.style !== 'paper');
 
   return new Promise<Blob | null>((resolve) => {
     canvas.toBlob((blob) => resolve(blob), 'image/png');

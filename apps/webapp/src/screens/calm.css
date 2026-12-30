@@ -97,8 +97,8 @@
 .calm-lira-line strong { font-size: 13px; }
 .calm-lira-line > span > span { color: var(--calm-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Лира's drawn face (CalmLiraFace): the guide is a person, not only a glyph. */
-.calm-lira-face { display: block; flex: 0 0 42px; width: 42px; height: 42px; border-radius: 50%; overflow: hidden; border: 2px solid color-mix(in srgb, white 70%, transparent); box-shadow: 0 3px 8px color-mix(in srgb, var(--accent) 25%, transparent); }
-.calm-lira-face img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.calm-lira-face { display: block; flex: 0 0 42px; width: 42px; height: 42px; border-radius: 50%; overflow: hidden; box-shadow: 0 3px 8px color-mix(in srgb, var(--accent) 24%, transparent); }
+.calm-lira-face svg, .calm-lira-face img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .calm-primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex-shrink: 0; min-height: 44px; padding: 0 16px; border-radius: 30px; background: var(--accent); color: var(--accent-ink, #fffdf8); font-size: 13px; font-weight: 700; box-shadow: 0 6px 14px color-mix(in srgb, var(--accent) 30%, transparent), inset 0 1px 0 #fff3; }
 .calm-primary > span { font-size: 12px; }
 .calm-primary-wide { width: 100%; min-height: 48px; margin: 6px 0 10px; }

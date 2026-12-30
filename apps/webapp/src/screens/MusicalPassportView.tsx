@@ -18,6 +18,7 @@ import {
 } from '../lib/passportBilling';
 import { renderPassportPostcardPng } from '../lib/passportPostcardCanvas';
 import { sharePassportPostcard } from '../lib/passportShare';
+import { buildEquirectangularSvgPath, loadWorldRings, peekWorldRings } from '../lib/worldMapGeometry';
 import { getApiBase } from '../lib/apiBase';
 import { useLocale } from '../state/LocaleContext';
 import { useLibrary, usePlayback, useShell } from '../state/RadioContext';
@@ -48,15 +49,6 @@ const PLAY_PATH = 'M8 5v14l11-7Z';
 const LOCK_PATH = 'M7 11V8a5 5 0 0 1 10 0v3M6 11h12a1 1 0 0 1 1 1v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7a1 1 0 0 1 1-1Z';
 const REFRESH_PATH = 'M4 12a8 8 0 0 1 13.7-5.6L20 8.5M20 4v4.5h-4.5M20 12a8 8 0 0 1-13.7 5.6L4 15.5M4 20v-4.5h4.5';
 
-// Stylized continental silhouettes (viewBox 0 0 360 142) matching the PNG postcard.
-const SVG_CONTINENTS = [
-  'M12,16 L40,12 L85,12 L120,30 L105,46 L99,57 L82,60 L94,68 L100,73 L88,67 L72,58 L55,34 L28,22 Z',
-  'M100,72 L120,77 L144,88 L138,105 L126,117 L114,136 L106,126 L108,100 L99,86 Z',
-  'M170,46 L172,38 L180,32 L190,24 L206,12 L240,10 L295,8 L350,16 L328,30 L310,44 L300,60 L284,72 L268,60 L252,62 L236,56 L218,50 L206,42 L194,44 Z',
-  'M164,66 L170,48 L192,46 L212,52 L224,70 L230,78 L220,98 L208,116 L198,116 L192,98 L188,78 L172,77 Z',
-  'M294,104 L312,94 L330,102 L332,116 L318,118 L296,116 Z'
-];
-
 const projectSvg = (lat: number, lon: number): [number, number] => [
   ((lon + 180) / 360) * 360,
   ((82 - Math.max(-60, Math.min(82, lat))) / 142) * 142
@@ -69,6 +61,24 @@ function PassportRouteAtlas({
   points: readonly PassportRoutePoint[];
   style: PassportStyleId;
 }) {
+  const [landPath, setLandPath] = useState(() => {
+    const cached = peekWorldRings();
+    return cached ? buildEquirectangularSvgPath(cached, 360, 142) : '';
+  });
+
+  useEffect(() => {
+    if (landPath) return;
+    let alive = true;
+    void loadWorldRings()
+      .then((rings) => {
+        if (alive) setLandPath(buildEquirectangularSvgPath(rings, 360, 142));
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [landPath]);
+
   const projected = points.map((p) => ({ ...p, xy: projectSvg(p.lat, p.lon) }));
   return (
     <div className={`passport-card-atlas is-${style}`} aria-hidden="true">
@@ -82,9 +92,7 @@ function PassportRouteAtlas({
           <line x1="0" y1="47" x2="360" y2="47" />
           <line x1="0" y1="95" x2="360" y2="95" />
         </g>
-        {SVG_CONTINENTS.map((d, idx) => (
-          <path key={idx} className="atlas-land" d={d} />
-        ))}
+        {landPath ? <path className="atlas-land" d={landPath} /> : null}
         {projected.slice(1).map((pt, idx) => {
           const prev = projected[idx]!;
           const [x1, y1] = prev.xy;
@@ -151,26 +159,32 @@ function BrassCompassRose() {
   );
 }
 
-// Handcrafted linocut radio-tower postage stamp SVG for Par Avion edition
+// Swiss typographic postage stamp SVG for Par Avion edition
 function AirMailStamp({ serial }: { serial: string }) {
   return (
     <div className="passport-airmail-stamp" aria-hidden="true">
       <svg viewBox="0 0 84 96" className="passport-airmail-stamp-svg">
-        <rect x="4" y="4" width="76" height="88" fill="#fdf6e6" stroke="#b6362c" strokeWidth="1.5" />
+        <rect x="4" y="4" width="76" height="88" fill="#fdf6e6" stroke="#1d3b66" strokeWidth="1.4" />
+        <line x1="11" y1="20" x2="73" y2="20" stroke="#b6362c" strokeWidth="1.2" />
+        <text x="42" y="15" textAnchor="middle" fill="#1d3b66" fontSize="6.5" fontWeight="800" letterSpacing="1.2">
+          AIR MAIL
+        </text>
+        <text x="42" y="54" textAnchor="middle" fill="#b6362c" fontFamily="Georgia, serif" fontSize="24" fontWeight="700">
+          75
+        </text>
+        <text x="42" y="65" textAnchor="middle" fill="#1d3b66" fontSize="6.2" fontWeight="800" letterSpacing="1.4">
+          STARS ★
+        </text>
         <path d="M12 72h60v12H12z" fill="#1d3b66" />
-        <text x="42" y="81" textAnchor="middle" fill="#fdf6e6" fontSize="8" fontWeight="700" letterSpacing="1.2">
-          75 ★ AIR
+        <text x="42" y="81" textAnchor="middle" fill="#fdf6e6" fontFamily="ui-monospace, monospace" fontSize="7" fontWeight="700" letterSpacing="1">
+          {serial.split('·')[1]?.trim() || 'ATLAS'}
         </text>
-        {/* Linocut radio tower */}
-        <g stroke="#b6362c" strokeWidth="1.8" fill="none" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M42 26 28 66M42 26 56 66M32 54h20M36 42h12M31 62l21-10M53 62 32 52" />
-          <circle cx="42" cy="24" r="3" fill="#b6362c" />
-          <path d="M34 18a11 11 0 0 1 16 0" strokeOpacity="0.85" />
-          <path d="M27 14a19 19 0 0 1 30 0" strokeOpacity="0.55" />
+        {/* Subtle postal cancellation waves */}
+        <g fill="none" stroke="#1d3b66" strokeOpacity="0.28" strokeWidth="0.9">
+          <path d="M0 32q12-4 24 0t24 0" />
+          <path d="M0 37q12-4 24 0t24 0" />
+          <path d="M0 42q12-4 24 0t24 0" />
         </g>
-        <text x="42" y="13" textAnchor="middle" fill="#1d3b66" fontSize="6" fontWeight="800" letterSpacing="0.8">
-          {serial.slice(0, 5)}
-        </text>
       </svg>
     </div>
   );

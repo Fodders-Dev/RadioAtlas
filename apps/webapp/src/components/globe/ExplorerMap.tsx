@@ -3,7 +3,14 @@ import maplibregl, { type GeoJSONSource } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { feature as topoFeature } from 'topojson-client';
 import worldData from '../../assets/countries-110m.json';
-import { genreColorExpression, groupMapPlaces, type ExplorerPoint, type LatLon, type MapBounds } from '../../lib/globeExplorer';
+import {
+  computePlaceVisWeights,
+  genreColorExpression,
+  groupMapPlaces,
+  type ExplorerPoint,
+  type LatLon,
+  type MapBounds
+} from '../../lib/globeExplorer';
 import { isLowPowerDevice } from '../../lib/deviceProfile';
 import {
   angularDistanceDeg,
@@ -64,9 +71,10 @@ const toCollection = (points: ExplorerPoint[]): GeoJSON.FeatureCollection<GeoJSO
 
 const toPlaces = (points: ExplorerPoint[]): GeoJSON.FeatureCollection<GeoJSON.Point> => ({
   type: 'FeatureCollection',
-  features: groupMapPlaces(points).map(place => ({
-    type: 'Feature', geometry: { type: 'Point', coordinates: [place.lon, place.lat] },
-    properties: { id: place.id, count: place.count, genre: place.genre || '' }
+  features: computePlaceVisWeights(groupMapPlaces(points)).map((place) => ({
+    type: 'Feature',
+    geometry: { type: 'Point', coordinates: [place.lon, place.lat] },
+    properties: { id: place.id, count: place.count, visWeight: place.visWeight, genre: place.genre || '' }
   }))
 });
 
@@ -93,34 +101,40 @@ const worldZoomForSize = (width: number, height: number) => {
   return Math.max(0, Math.min(phoneCeiling, fittedZoom));
 };
 
-// Keep single-station European clouds translucent so borders and coastlines stay legible,
-// while letting major radio hubs (Moscow 350+, SPb 100+, Tokyo, London) stand out warmly.
+// Density-aware cartographic sizing: sparse/isolated stations receive a visibility
+// floor (visWeight >= 3.6) so Siberia, Far East, Africa, and islands are clearly
+// visible at world zoom, while dense Western Europe stays crisp via a dark ink rim.
 // MapLibre requires ['zoom'] to be the OUTER interpolate expression.
 const NORMAL_GLOW_RADIUS: maplibregl.ExpressionSpecification = [
   'interpolate', ['linear'], ['zoom'],
-  0, ['interpolate', ['linear'], ['coalesce', ['get', 'count'], 1], 1, 1.5, 5, 3.0, 25, 4.6, 100, 6.2, 300, 7.8],
-  4, ['interpolate', ['linear'], ['coalesce', ['get', 'count'], 1], 1, 3.8, 5, 5.6, 25, 7.6, 100, 9.8, 300, 11.8],
-  10, ['interpolate', ['linear'], ['coalesce', ['get', 'count'], 1], 1, 7.2, 5, 9.0, 25, 11.2, 100, 13.6, 300, 16.0]
+  0, ['interpolate', ['linear'], ['coalesce', ['get', 'visWeight'], 2.5], 1.4, 3.4, 3.6, 6.0, 6, 7.8, 10, 9.8],
+  4, ['interpolate', ['linear'], ['coalesce', ['get', 'visWeight'], 2.5], 1.4, 5.2, 3.6, 7.8, 6, 10.0, 10, 12.8],
+  10, ['interpolate', ['linear'], ['coalesce', ['get', 'visWeight'], 2.5], 1.4, 8.4, 3.6, 10.8, 6, 13.2, 10, 16.4]
 ];
 const NORMAL_DOT_RADIUS: maplibregl.ExpressionSpecification = [
   'interpolate', ['linear'], ['zoom'],
-  0, ['interpolate', ['linear'], ['coalesce', ['get', 'count'], 1], 1, 0.58, 5, 1.35, 25, 2.0, 100, 2.75, 300, 3.4],
-  3, ['interpolate', ['linear'], ['coalesce', ['get', 'count'], 1], 1, 1.15, 5, 1.95, 25, 2.75, 100, 3.6, 300, 4.4],
-  6, ['interpolate', ['linear'], ['coalesce', ['get', 'count'], 1], 1, 2.1, 5, 2.9, 25, 3.9, 100, 4.9, 300, 5.9],
-  10, ['interpolate', ['linear'], ['coalesce', ['get', 'count'], 1], 1, 3.4, 5, 4.4, 25, 5.6, 100, 6.8, 300, 8.0]
+  0, ['interpolate', ['linear'], ['coalesce', ['get', 'visWeight'], 2.5], 1.4, 1.55, 3.6, 2.75, 6, 3.6, 10, 4.6],
+  3, ['interpolate', ['linear'], ['coalesce', ['get', 'visWeight'], 2.5], 1.4, 2.35, 3.6, 3.55, 6, 4.6, 10, 5.8],
+  6, ['interpolate', ['linear'], ['coalesce', ['get', 'visWeight'], 2.5], 1.4, 3.4, 3.6, 4.6, 6, 5.8, 10, 7.4],
+  10, ['interpolate', ['linear'], ['coalesce', ['get', 'visWeight'], 2.5], 1.4, 4.6, 3.6, 5.8, 6, 7.2, 10, 9.0]
 ];
 const NORMAL_DOT_OPACITY: maplibregl.ExpressionSpecification = [
   'interpolate', ['linear'], ['zoom'],
-  0, ['interpolate', ['linear'], ['coalesce', ['get', 'count'], 1], 1, 0.36, 5, 0.68, 25, 0.82, 100, 0.9],
-  3, ['interpolate', ['linear'], ['coalesce', ['get', 'count'], 1], 1, 0.68, 5, 0.84, 25, 0.94],
-  6, 0.96
+  0, ['interpolate', ['linear'], ['coalesce', ['get', 'visWeight'], 2.5], 1.4, 0.78, 3.6, 0.94, 6, 0.98],
+  3, ['interpolate', ['linear'], ['coalesce', ['get', 'visWeight'], 2.5], 1.4, 0.88, 3.6, 0.96, 6, 0.98],
+  6, 0.98
 ];
 const NORMAL_STROKE_WIDTH: maplibregl.ExpressionSpecification = [
   'interpolate', ['linear'], ['zoom'],
-  0, 0,
-  4.2, 0,
-  5.5, 0.28,
-  8, 0.45
+  0, 0.55,
+  4, 0.8,
+  8, 1.0
+];
+const NORMAL_STROKE_COLOR: maplibregl.ExpressionSpecification = [
+  'interpolate', ['linear'], ['zoom'],
+  0, '#101d19',
+  6, '#101d19',
+  7.5, '#fff6e0'
 ];
 const NORMAL_DOT_COLOR = genreColorExpression() as maplibregl.ExpressionSpecification;
 const PERSONAL_GLOW_RADIUS = 10;
@@ -131,11 +145,11 @@ const PERSONAL_STROKE_COLOR = '#a5452b';
 const setPersonalPointStyle = (map: maplibregl.Map, personal: boolean) => {
   map.setPaintProperty('dots-glow', 'circle-radius', personal ? PERSONAL_GLOW_RADIUS : NORMAL_GLOW_RADIUS);
   map.setPaintProperty('dots-glow', 'circle-color', personal ? PERSONAL_STROKE_COLOR : '#0d221c');
-  map.setPaintProperty('dots-glow', 'circle-opacity', personal ? 0.42 : 0.34);
+  map.setPaintProperty('dots-glow', 'circle-opacity', personal ? 0.42 : 0.46);
   map.setPaintProperty('dots', 'circle-radius', personal ? PERSONAL_DOT_RADIUS : NORMAL_DOT_RADIUS);
   map.setPaintProperty('dots', 'circle-opacity', personal ? 1 : NORMAL_DOT_OPACITY);
   map.setPaintProperty('dots', 'circle-color', personal ? PERSONAL_DOT_COLOR : NORMAL_DOT_COLOR);
-  map.setPaintProperty('dots', 'circle-stroke-color', personal ? PERSONAL_STROKE_COLOR : '#ffffff');
+  map.setPaintProperty('dots', 'circle-stroke-color', personal ? PERSONAL_STROKE_COLOR : NORMAL_STROKE_COLOR);
   map.setPaintProperty('dots', 'circle-stroke-width', personal ? 1.5 : NORMAL_STROKE_WIDTH);
 };
 
@@ -326,7 +340,7 @@ const buildStyle = (
         paint: {
           'circle-radius': personal ? PERSONAL_GLOW_RADIUS : NORMAL_GLOW_RADIUS,
           'circle-color': personal ? PERSONAL_STROKE_COLOR : '#0d221c',
-          'circle-opacity': personal ? 0.42 : 0.34,
+          'circle-opacity': personal ? 0.42 : 0.46,
           'circle-blur': 0.65
         }
       },
@@ -338,7 +352,7 @@ const buildStyle = (
           'circle-radius': personal ? PERSONAL_DOT_RADIUS : NORMAL_DOT_RADIUS,
           'circle-opacity': personal ? 1 : NORMAL_DOT_OPACITY,
           'circle-color': personal ? PERSONAL_DOT_COLOR : NORMAL_DOT_COLOR,
-          'circle-stroke-color': personal ? PERSONAL_STROKE_COLOR : '#ffffff',
+          'circle-stroke-color': personal ? PERSONAL_STROKE_COLOR : NORMAL_STROKE_COLOR,
           'circle-stroke-width': personal ? 1.5 : NORMAL_STROKE_WIDTH
         }
       },

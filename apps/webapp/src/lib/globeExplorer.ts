@@ -166,3 +166,35 @@ export function groupMapPlaces(points: ExplorerPoint[]): ExplorerPlace[] {
   }
   return [...places.values()];
 }
+
+// Density-aware cartographic weight: isolated/sparse regions (Siberia, Far East,
+// Africa, LatAm, islands) receive a visibility floor so single stations never
+// disappear into sub-pixel specks, while dense clusters stay crisp and legible.
+export type WeightedExplorerPlace = ExplorerPlace & { visWeight: number };
+
+export function computePlaceVisWeights(places: ExplorerPlace[]): WeightedExplorerPlace[] {
+  const cellCounts = new Map<string, number>();
+  const cellOf = (lat: number, lon: number): [number, number] => [
+    Math.floor(lat / 2),
+    Math.floor(lon / 2)
+  ];
+  for (const place of places) {
+    const [cy, cx] = cellOf(place.lat, place.lon);
+    const key = `${cy}:${cx}`;
+    cellCounts.set(key, (cellCounts.get(key) ?? 0) + 1);
+  }
+  return places.map((place) => {
+    const [cy, cx] = cellOf(place.lat, place.lon);
+    let crowd = 0;
+    for (let dy = -1; dy <= 1; dy += 1) {
+      for (let dx = -1; dx <= 1; dx += 1) {
+        crowd += cellCounts.get(`${cy + dy}:${cx + dx}`) ?? 0;
+      }
+    }
+    const base = Math.min(10, 1.4 + Math.log10(Math.max(1, place.count)) * 3.4);
+    let visWeight = base;
+    if (crowd <= 4) visWeight = Math.max(base, 3.6);
+    else if (crowd <= 12) visWeight = Math.max(base, 2.5);
+    return { ...place, visWeight: Number(visWeight.toFixed(2)) };
+  });
+}
