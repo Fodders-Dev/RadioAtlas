@@ -90,7 +90,7 @@ export const BILLING_PRODUCTS: BillingProduct[] = [
   {
     id: 'passport-collector',
     title: 'RadioAtlas Collector Passport',
-    description: 'Unlock collector passport styles (Vinyl & Gold, Aurora Wave) and high-res Telegram postcards.',
+    description: 'Unlock 3 bespoke collector passport editions (Japanese Press, Par Avion, Brass & Ink) for Telegram postcards.',
     amount: 75,
     currency: 'XTR',
     kind: 'cosmetic'

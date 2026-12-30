@@ -36,10 +36,31 @@ export const buildStartPayload = (
 };
 
 export const buildSupportPayload = (helpers: SharedUrlHelpers): ReplyPayload => ({
-  text: 'Платные функции пока закрыты. Откройте RadioAtlas и слушайте радио.',
+  text: 'По вопросам работы RadioAtlas и покупок в Telegram Stars используйте /paysupport или откройте приложение.',
   buttonLabel: helpers.webAppUrl ? 'Открыть RadioAtlas' : undefined,
   buttonUrl: helpers.webAppUrl ? helpers.withMiniAppParam('radio') : undefined
 });
+
+export const buildPaySupportPayload = (
+  helpers: SharedUrlHelpers,
+  options: { supportHandle?: string } = {}
+): ReplyPayload => {
+  const handle = options.supportHandle?.trim() || '@fodder_support';
+  const lines = [
+    'Поддержка покупок Telegram Stars — RadioAtlas',
+    '',
+    'Если звёзды списались, а коллекционные издания паспорта ещё не открылись:',
+    '1. Откройте Музыкальный паспорт и нажмите «Восстановить покупки».',
+    '2. Если доступ не появился, напишите в поддержку с ID чека из Telegram: ' + handle,
+    '',
+    'Все цифровые покупки в Mini App оформляются через Telegram Stars. Основное радио, находки и 4 базовых стиля паспорта всегда бесплатны.'
+  ];
+  return {
+    text: lines.join('\n'),
+    buttonLabel: helpers.webAppUrl ? 'Открыть RadioAtlas' : undefined,
+    buttonUrl: helpers.webAppUrl ? helpers.withMiniAppParam('radio') : undefined
+  };
+};
 
 export const buildPremiumPayload = (helpers: SharedUrlHelpers): ReplyPayload => ({
   text: 'Платные функции пока закрыты. Сейчас RadioAtlas фокусируется на радио-ядре.',

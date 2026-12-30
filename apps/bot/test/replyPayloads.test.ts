@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   buildGiftPayload,
   buildInlineResults,
+  buildPaySupportPayload,
   buildPremiumPayload,
   buildSharePayload,
   buildStartPayload,
@@ -27,7 +28,6 @@ test('start payload includes deep link and opens the shared mini app URL', () =>
 
 test('deferred paid payloads route back to core radio', () => {
   const payloads = [
-    buildSupportPayload(helpers),
     buildPremiumPayload(helpers),
     buildGiftPayload(helpers, 'friend42')
   ];
@@ -39,6 +39,20 @@ test('deferred paid payloads route back to core radio', () => {
     assert.match(payload.buttonUrl || '', /start=radio/);
     assert.doesNotMatch(payload.buttonUrl || '', /start=(support|premium|gift)/);
   }
+});
+
+test('support and paysupport payloads explain Telegram Stars restore and support handle', () => {
+  const support = buildSupportPayload(helpers);
+  assert.match(support.text, /\/paysupport/);
+  assert.equal(support.buttonLabel, 'Открыть RadioAtlas');
+  assert.match(support.buttonUrl || '', /start=radio/);
+
+  const paysupport = buildPaySupportPayload(helpers, { supportHandle: '@test_help' });
+  assert.match(paysupport.text, /Telegram Stars/);
+  assert.match(paysupport.text, /Восстановить покупки/);
+  assert.match(paysupport.text, /@test_help/);
+  assert.match(paysupport.text, /бесплатны/);
+  assert.equal(paysupport.buttonLabel, 'Открыть RadioAtlas');
 });
 
 test('share payload keeps simple command smoke contracts', () => {

@@ -27,6 +27,7 @@ import {
 } from './recordStream.js';
 import {
   buildGiftPayload,
+  buildPaySupportPayload,
   buildPremiumPayload,
   buildSharePayload,
   buildStartPayload,
@@ -445,6 +446,16 @@ bot.command('support', async (ctx) => {
   });
 });
 
+bot.command('paysupport', async (ctx) => {
+  const payload = buildPaySupportPayload(
+    { webAppUrl, withSharedApi, withMiniAppParam },
+    { supportHandle }
+  );
+  await ctx.reply(payload.text, {
+    reply_markup: keyboardFromPayload(payload)
+  });
+});
+
 bot.command('premium', async (ctx) => {
   const payload = buildPremiumPayload({ webAppUrl, withSharedApi, withMiniAppParam });
   await ctx.reply(payload.text, {
@@ -480,7 +491,43 @@ bot.on('inline_query', async (ctx) => {
 });
 
 bot.on('pre_checkout_query', async (ctx) => {
-  await ctx.answerPreCheckoutQuery(true);
+  const query = ctx.preCheckoutQuery;
+  if (!apiUrl || !internalWebhookToken) {
+    await ctx.answerPreCheckoutQuery(true);
+    return;
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3000);
+  try {
+    const response = await fetch(`${apiUrl.replace(/\/$/, '')}/billing/telegram/pre-checkout-check`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Internal-Token': internalWebhookToken
+      },
+      body: JSON.stringify({
+        purchaseId: query.invoice_payload,
+        totalAmount: query.total_amount,
+        currency: query.currency
+      }),
+      signal: controller.signal
+    });
+    if (response.ok) {
+      const data = (await response.json()) as { ok?: boolean; errorMessage?: string };
+      if (data.ok === false) {
+        await ctx.answerPreCheckoutQuery(false, {
+          error_message: data.errorMessage || 'Покупка уже выполнена или счёт устарел.'
+        });
+        return;
+      }
+    }
+    await ctx.answerPreCheckoutQuery(true);
+  } catch (err) {
+    console.warn('[bot] pre_checkout_query check failed, allowing fallback:', err instanceof Error ? err.message : err);
+    await ctx.answerPreCheckoutQuery(true);
+  } finally {
+    clearTimeout(timer);
+  }
 });
 
 bot.on('message:successful_payment', async (ctx) => {

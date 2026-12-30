@@ -251,3 +251,115 @@ test('passport-collector Stars purchase grants cosmetic-pack entitlement idempot
     1
   );
 });
+
+test('create-invoice returns 409 already_owned when account already owns passport-collector', async () => {
+  const seed = await seedAccount();
+  const purchaseId = await seedPurchase(seed.currentAccountId, 'passport-collector');
+  const { response: payRes } = await postJson<WebhookSuccessPayload>(
+    '/billing/telegram/webhook',
+    { purchaseId, telegramChargeId: 'collector-owned' },
+    { 'X-Internal-Token': internalToken }
+  );
+  assert.equal(payRes.status, 200);
+
+  const { response, body } = await postJson<{ error: string; code: string; profile: { entitlements: string[] } }>(
+    '/billing/telegram/create-invoice',
+    { productId: 'passport-collector' },
+    { Authorization: `Bearer ${seed.token}` }
+  );
+  assert.equal(response.status, 409);
+  assert.equal(body.code, 'already_owned');
+  assert.ok(body.profile.entitlements.includes('cosmetic-pack'));
+});
+
+test('purchase status polling and restore reflect pending -> paid transition', async () => {
+  const seed = await seedAccount();
+  const purchaseId = await seedPurchase(seed.currentAccountId, 'passport-collector');
+
+  const pendingRes = await fetch(`${baseUrl}/billing/telegram/purchase/${purchaseId}`, {
+    headers: { Authorization: `Bearer ${seed.token}` }
+  });
+  assert.equal(pendingRes.status, 200);
+  const pendingBody = (await pendingRes.json()) as { purchase: { status: string }; unlocked: boolean };
+  assert.equal(pendingBody.purchase.status, 'pending');
+  assert.equal(pendingBody.unlocked, false);
+
+  const { response: restoreBeforeRes, body: restoreBefore } = await postJson<{ unlocked: boolean }>(
+    '/billing/telegram/restore',
+    { productId: 'passport-collector' },
+    { Authorization: `Bearer ${seed.token}` }
+  );
+  assert.equal(restoreBeforeRes.status, 200);
+  assert.equal(restoreBefore.unlocked, false);
+
+  await postJson<WebhookSuccessPayload>(
+    '/billing/telegram/webhook',
+    { purchaseId, telegramChargeId: 'collector-poll' },
+    { 'X-Internal-Token': internalToken }
+  );
+
+  const paidRes = await fetch(`${baseUrl}/billing/telegram/purchase/${purchaseId}`, {
+    headers: { Authorization: `Bearer ${seed.token}` }
+  });
+  assert.equal(paidRes.status, 200);
+  const paidBody = (await paidRes.json()) as { purchase: { status: string }; unlocked: boolean };
+  assert.equal(paidBody.purchase.status, 'paid');
+  assert.equal(paidBody.unlocked, true);
+
+  const { response: restoreAfterRes, body: restoreAfter } = await postJson<{ unlocked: boolean }>(
+    '/billing/telegram/restore',
+    { productId: 'passport-collector' },
+    { Authorization: `Bearer ${seed.token}` }
+  );
+  assert.equal(restoreAfterRes.status, 200);
+  assert.equal(restoreAfter.unlocked, true);
+});
+
+test('pre-checkout-check validates token, amount, and blocks duplicate purchases', async () => {
+  const unauth = await postJson<{ ok: boolean }>('/billing/telegram/pre-checkout-check', {
+    purchaseId: 'any'
+  });
+  assert.equal(unauth.response.status, 401);
+
+  const seed = await seedAccount();
+  const purchaseId = await seedPurchase(seed.currentAccountId, 'passport-collector');
+
+  const okRes = await postJson<{ ok: boolean }>(
+    '/billing/telegram/pre-checkout-check',
+    { purchaseId, totalAmount: 75, currency: 'XTR' },
+    { 'X-Internal-Token': internalToken }
+  );
+  assert.equal(okRes.response.status, 200);
+  assert.equal(okRes.body.ok, true);
+
+  const wrongAmount = await postJson<{ ok: boolean; reason: string }>(
+    '/billing/telegram/pre-checkout-check',
+    { purchaseId, totalAmount: 1, currency: 'XTR' },
+    { 'X-Internal-Token': internalToken }
+  );
+  assert.equal(wrongAmount.body.ok, false);
+  assert.equal(wrongAmount.body.reason, 'amount_mismatch');
+
+  await postJson<WebhookSuccessPayload>(
+    '/billing/telegram/webhook',
+    { purchaseId, telegramChargeId: 'precheck-paid' },
+    { 'X-Internal-Token': internalToken }
+  );
+
+  const paidAgain = await postJson<{ ok: boolean; reason: string }>(
+    '/billing/telegram/pre-checkout-check',
+    { purchaseId, totalAmount: 75, currency: 'XTR' },
+    { 'X-Internal-Token': internalToken }
+  );
+  assert.equal(paidAgain.body.ok, false);
+  assert.equal(paidAgain.body.reason, 'already_paid');
+
+  const secondPurchaseId = await seedPurchase(seed.currentAccountId, 'passport-collector');
+  const alreadyOwned = await postJson<{ ok: boolean; reason: string }>(
+    '/billing/telegram/pre-checkout-check',
+    { purchaseId: secondPurchaseId, totalAmount: 75, currency: 'XTR' },
+    { 'X-Internal-Token': internalToken }
+  );
+  assert.equal(alreadyOwned.body.ok, false);
+  assert.equal(alreadyOwned.body.reason, 'already_owned');
+});

@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { StationLite } from '../types';
 import type { TrackHistoryItem } from '../state/radio/types';
-import { buildMusicPassport, formatPassportShareText, formatPassportStatLabel } from './musicPassport';
+import {
+  buildMusicPassport,
+  formatPassportShareText,
+  formatPassportStatLabel,
+  PASSPORT_STYLES
+} from './musicPassport';
 
 const makeStation = (
   id: string,
@@ -120,5 +125,12 @@ describe('musicPassport', () => {
     expect(formatPassportStatLabel('cities', 2, 'en')).toBe('cities');
     expect(formatPassportStatLabel('finds', 1, 'en')).toBe('find');
     expect(formatPassportStatLabel('finds', 2, 'en')).toBe('finds');
+  });
+
+  it('keeps all 4 original passport styles free and gates only the 3 bespoke collector editions', () => {
+    const freeIds = PASSPORT_STYLES.filter((s) => !s.collector).map((s) => s.id);
+    const collectorIds = PASSPORT_STYLES.filter((s) => s.collector).map((s) => s.id);
+    expect(freeIds).toEqual(['paper', 'night-earth', 'vinyl-gold', 'aurora-ink']);
+    expect(collectorIds).toEqual(['obi-strip', 'air-mail', 'brass-atlas']);
   });
 });

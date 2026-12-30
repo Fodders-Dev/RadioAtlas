@@ -32,6 +32,7 @@ import { registerMediaRoutes } from './mediaRoutes.js';
 import { createSceneArtworkService } from './sceneArtwork.js';
 import { registerSceneArtworkRoutes } from './sceneArtworkRoutes.js';
 import { registerShareRoutes } from './shareRoutes.js';
+import { registerSharePassportRoutes } from './sharePassportRoutes.js';
 import { installObservability, recordCatalogFallback } from './observability.js';
 import { registerStationProfileRoutes } from './stationProfileRoutes.js';
 import { openStationIntelStore } from './intel/stationIntelDb.js';
@@ -335,7 +336,15 @@ type CacheEntry = {
 
 const app = express();
 app.set('trust proxy', 1);
-app.use(express.json({ limit: '1mb' }));
+const defaultJsonParser = express.json({ limit: '1mb' });
+const sharePassportJsonParser = express.json({ limit: '4mb' });
+app.use((req, res, next) => {
+  if (req.path === '/share/passport-image') {
+    sharePassportJsonParser(req, res, next);
+    return;
+  }
+  defaultJsonParser(req, res, next);
+});
 
 const corsHeaders = (req: express.Request, res: express.Response) => {
   const rawOrigin = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
@@ -827,6 +836,10 @@ registerShareRoutes(app, {
   getStationById: (id) => catalogService.getStationById(id),
   assetsDir: ASSETS_DIR,
   userAgent: USER_AGENT
+});
+registerSharePassportRoutes(app, {
+  telegramBotToken: TELEGRAM_BOT_TOKEN,
+  publicBaseUrl: process.env.PUBLIC_URL || WEBAPP_URL || ''
 });
 registerMediaRoutes(app, {
   userAgent: USER_AGENT,

@@ -3,25 +3,48 @@ import type { StationLite } from '../types';
 import { countryCodeOf, localizedCountry } from './countryName';
 import { countryFlagEmoji } from './homeMemory';
 
-export type PassportStyleId = 'paper' | 'night-earth' | 'vinyl-gold' | 'aurora-ink';
+export type PassportStyleId =
+  | 'paper'
+  | 'night-earth'
+  | 'vinyl-gold'
+  | 'aurora-ink'
+  | 'obi-strip'
+  | 'air-mail'
+  | 'brass-atlas';
 
 export type PassportStyleMeta = {
   id: PassportStyleId;
   collector: boolean;
-  labelKey: 'passport.styles.paper' | 'passport.styles.nightEarth' | 'passport.styles.vinylGold' | 'passport.styles.auroraInk';
+  labelKey:
+    | 'passport.styles.paper'
+    | 'passport.styles.nightEarth'
+    | 'passport.styles.vinylGold'
+    | 'passport.styles.auroraInk'
+    | 'passport.styles.obiStrip'
+    | 'passport.styles.airMail'
+    | 'passport.styles.brassAtlas';
 };
 
 export const PASSPORT_STYLES: ReadonlyArray<PassportStyleMeta> = [
   { id: 'paper', collector: false, labelKey: 'passport.styles.paper' },
   { id: 'night-earth', collector: false, labelKey: 'passport.styles.nightEarth' },
-  { id: 'vinyl-gold', collector: true, labelKey: 'passport.styles.vinylGold' },
-  { id: 'aurora-ink', collector: true, labelKey: 'passport.styles.auroraInk' }
+  { id: 'vinyl-gold', collector: false, labelKey: 'passport.styles.vinylGold' },
+  { id: 'aurora-ink', collector: false, labelKey: 'passport.styles.auroraInk' },
+  { id: 'obi-strip', collector: true, labelKey: 'passport.styles.obiStrip' },
+  { id: 'air-mail', collector: true, labelKey: 'passport.styles.airMail' },
+  { id: 'brass-atlas', collector: true, labelKey: 'passport.styles.brassAtlas' }
 ];
 
 export const PASSPORT_STYLE_STORAGE_KEY = 'radio:passport-style:v1';
 
 const isPassportStyleId = (value: unknown): value is PassportStyleId =>
-  value === 'paper' || value === 'night-earth' || value === 'vinyl-gold' || value === 'aurora-ink';
+  value === 'paper' ||
+  value === 'night-earth' ||
+  value === 'vinyl-gold' ||
+  value === 'aurora-ink' ||
+  value === 'obi-strip' ||
+  value === 'air-mail' ||
+  value === 'brass-atlas';
 
 export const readPassportStyle = (): PassportStyleId => {
   try {

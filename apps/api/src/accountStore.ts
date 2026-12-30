@@ -70,8 +70,11 @@ export {
   updateAccountLibrary
 } from './account/libraryStore.js';
 export {
+  accountOwnsProduct,
+  checkPreCheckoutPurchase,
   confirmBillingPurchase,
   createBillingPurchase,
+  getBillingPurchaseForAccount,
   listBillingProducts
 } from './account/billingStore.js';
 export {

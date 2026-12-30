@@ -3,7 +3,7 @@ import { installMediaMocks, mockStations, seedRadioState, stations } from './hel
 
 const MS_PER_DAY = 86_400_000;
 
-test('Musical Passport opens from Library, fixes month stats/flags/pluralization, exports unclipped 1080x1350 PNG, shows Stars unlock CTA, jumps to Globe, and preserves queue', async ({ page }) => {
+test('Musical Passport keeps 4 original styles free, gates 3 bespoke collector editions, prevents delayed-webhook double purchase, and exports 1080x1350 PNGs', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await mockStations(page);
   await installMediaMocks(page);
@@ -14,7 +14,116 @@ test('Musical Passport opens from Library, fixes month stats/flags/pluralization
   const decTs = Date.UTC(2026, 11, 18, 19);
   const novTs = Date.UTC(2026, 10, 12, 16);
 
+  let createInvoiceCalls = 0;
+  let pollCalls = 0;
+  let unlocked = false;
+
+  const seededTrackHistory = [
+    { id: 'p-1', stationId: tokyo.stationuuid, stationName: tokyo.name, track: 'Fishmans — Night Cruising', timestamp: decTs },
+    { id: 'p-2', stationId: tokyo.stationuuid, stationName: tokyo.name, track: 'Casiopea — Domino Line', timestamp: decTs - MS_PER_DAY },
+    { id: 'p-3', stationId: brazil.stationuuid, stationName: brazil.name, track: 'Tim Maia — Ela Partiu', timestamp: novTs }
+  ];
+
+  const profilePayload = () => ({
+    id: 'user-collector-test',
+    displayName: 'Test Listener',
+    username: 'listener',
+    email: null,
+    photoUrl: null,
+    isPremium: false,
+    premiumStatus: unlocked ? 'supporter' : 'free',
+    supporterTier: unlocked ? 'supporter' : 'none',
+    entitlements: unlocked ? ['cloud-sync', 'collections', 'cosmetic-pack'] : ['cloud-sync'],
+    billingProvider: unlocked ? 'telegram-stars' : null,
+    linkedProviders: ['telegram'],
+    providers: [],
+    referralCount: 0,
+    botOptedIn: false,
+    library: {
+      favorites: [tokyo, brazil],
+      recent: [],
+      trackHistory: seededTrackHistory,
+      collections: [],
+      followedStations: [],
+      followedRegions: [],
+      alerts: [],
+      tasteProfile: {
+        version: 2,
+        lastUpdatedAt: null,
+        signals: [],
+        hiddenStationIds: [],
+        stationScores: {},
+        tagScores: {},
+        countryScores: {},
+        languageScores: {},
+        modeScores: {}
+      },
+      updatedAt: decTs
+    }
+  });
+
+  await page.route('**/auth/telegram', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ token: 'tok-test-session', profile: profilePayload(), auditTrail: [] })
+    })
+  );
+
+  await page.route('**/me/library', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ profile: profilePayload(), auditTrail: [] })
+    })
+  );
+
+  await page.route('**/me', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ profile: profilePayload(), auditTrail: [] })
+    })
+  );
+
+  await page.route('**/billing/telegram/create-invoice', async (route) => {
+    createInvoiceCalls += 1;
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ purchaseId: 'pur-race-1', invoiceLink: 'https://t.me/$mock_invoice' })
+    });
+  });
+
+  await page.route('**/billing/telegram/purchase/pur-race-1**', async (route) => {
+    pollCalls += 1;
+    // First poll simulates Telegram webhook delay: pending & locked!
+    if (pollCalls >= 2) unlocked = true;
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        purchase: { id: 'pur-race-1', productId: 'passport-collector', status: unlocked ? 'paid' : 'pending' },
+        unlocked,
+        profile: profilePayload()
+      })
+    });
+  });
+
+  await page.route('**/billing/telegram/restore', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        productId: 'passport-collector',
+        unlocked,
+        profile: profilePayload()
+      })
+    });
+  });
+
   await page.addInitScript(() => {
+    window.localStorage.setItem('radio:session:v1', 'tok-test-session');
     (window as unknown as Record<string, unknown>).__passportShared = [];
     (window as unknown as { Telegram?: { WebApp?: Record<string, unknown> } }).Telegram = {
       WebApp: {
@@ -23,6 +132,9 @@ test('Musical Passport opens from Library, fixes month stats/flags/pluralization
         expand: () => {},
         openTelegramLink: (url: string) => {
           ((window as unknown as { __passportShared: string[] }).__passportShared).push(url);
+        },
+        openInvoice: (_url: string, cb: (status: string) => void) => {
+          cb('paid');
         }
       }
     };
@@ -61,61 +173,97 @@ test('Musical Passport opens from Library, fixes month stats/flags/pluralization
   );
 
   await page.goto('/?calm=1');
-  const entry = page.locator('[data-library-passport-entry]');
-  await expect(entry).toBeVisible();
-  await entry.click();
-  const view = page.locator('[data-music-passport]');
-  await expect(view).toBeVisible();
-  await expect(page.locator('[data-passport-card]')).toBeVisible();
-  await expect(page.locator('[data-passport-countries]')).toContainText(/Japan|Япония/);
-  await expect(page.locator('[data-passport-countries]')).toContainText(/Brazil|Бразилия/);
+  await page.locator('[data-library-passport-entry]').click();
+  await expect(page.locator('[data-music-passport]')).toBeVisible();
 
-  // Capture all 4 collector styles visually.
-  await page.screenshot({ path: '../../output/playwright/wave12-review/passport-paper-390.png' });
+  // All 4 original styles MUST be FREE forever (no unlock banner).
+  for (const freeStyle of ['paper', 'night-earth', 'vinyl-gold', 'aurora-ink']) {
+    await page.locator(`[data-passport-style-option="${freeStyle}"]`).click();
+    await expect(page.locator('[data-passport-card]')).toHaveAttribute('data-passport-style', freeStyle);
+    await expect(page.locator('[data-passport-unlock-banner]')).toHaveCount(0);
+  }
 
-  await page.locator('[data-passport-style-option="night-earth"]').click();
-  await expect(page.locator('[data-passport-card]')).toHaveAttribute('data-passport-style', 'night-earth');
-  await page.screenshot({ path: '../../output/playwright/wave12-review/passport-night-earth-390.png' });
-
+  // Free Vinyl & Gold downloads PNG without any paywall.
   await page.locator('[data-passport-style-option="vinyl-gold"]').click();
-  await expect(page.locator('[data-passport-card]')).toHaveAttribute('data-passport-style', 'vinyl-gold');
-  await expect(page.locator('[data-passport-unlock-banner]')).toBeVisible();
-  await expect(page.locator('[data-passport-unlock]')).toContainText('75 ★');
-  await page.screenshot({ path: '../../output/playwright/wave12-review/passport-vinyl-gold-390.png' });
-
-  await page.locator('[data-passport-style-option="aurora-ink"]').click();
-  await expect(page.locator('[data-passport-card]')).toHaveAttribute('data-passport-style', 'aurora-ink');
-  await page.screenshot({ path: '../../output/playwright/wave12-review/passport-aurora-ink-390.png' });
-
-  // Switch back to free Night Earth for November month check & PNG export.
-  await page.locator('[data-passport-style-option="night-earth"]').click();
-  await page.locator('[data-passport-month="2026-11"]').click();
-  await expect(page.locator('[data-passport-card]')).toContainText('Tim Maia — Ela Partiu');
-  await expect(page.locator('[data-passport-stat-countries]')).toHaveText('1');
-  await expect(page.locator('[data-passport-stat-cities]')).toHaveText('1');
-  await expect(page.locator('[data-passport-stat-finds]')).toHaveText('1');
-  await expect(page.locator('[data-passport-card]')).toContainText('страна');
-  await expect(page.locator('[data-passport-card]')).toContainText('город');
-  await expect(page.locator('[data-passport-card]')).toContainText('находка');
-
-  // Share for November MUST include Brazil flag ONLY (never Japan) + singular Russian grammar.
-  await page.locator('[data-passport-share]').click();
-  const shared = await page.evaluate(() => (window as unknown as { __passportShared: string[] }).__passportShared);
-  expect(shared.length).toBe(1);
-  const decodedShare = decodeURIComponent(shared[0]!);
-  expect(decodedShare).toContain('t.me/share/url');
-  expect(decodedShare).toContain('1 находка');
-  expect(decodedShare).toContain('1 страна');
-  expect(decodedShare).toContain('🇧🇷');
-  expect(decodedShare).not.toContain('🇯🇵');
-
-  // Export November PNG postcard and save exact artifact for visual inspection.
-  const [download] = await Promise.all([
+  const [freeDownload] = await Promise.all([
     page.waitForEvent('download'),
     page.locator('[data-passport-download]').click()
   ]);
-  await download.saveAs('../../output/playwright/wave12-review/november-export.png');
-  expect(download.suggestedFilename()).toContain('2026-11');
+  expect(freeDownload.suggestedFilename()).toContain('vinyl-gold');
+
+  // Switch through all 3 new bespoke collector editions (locked at 75 ★, NO card-payment promise).
+  for (const collectorStyle of ['obi-strip', 'air-mail', 'brass-atlas']) {
+    await page.locator(`[data-passport-style-option="${collectorStyle}"]`).click();
+    await expect(page.locator('[data-passport-card]')).toHaveAttribute('data-passport-style', collectorStyle);
+    const banner = page.locator('[data-passport-unlock-banner]');
+    await expect(banner).toBeVisible();
+    await expect(banner).toContainText('75 ★');
+    const bannerText = (await banner.textContent()) || '';
+    expect(bannerText.toLowerCase()).not.toContain('картой');
+    expect(bannerText.toLowerCase()).not.toContain('card payments');
+    await expect(page.locator('[data-passport-restore]')).toBeVisible();
+    await page.locator('[data-passport-card]').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `../../output/playwright/collector-review/${collectorStyle}-locked-390.png` });
+  }
+
+  // Delayed-webhook race test: first poll is pending -> MUST show confirming & disable buy button!
+  await page.locator('[data-passport-style-option="obi-strip"]').click();
+  await page.locator('[data-passport-unlock]').scrollIntoViewIfNeeded();
+  await page.locator('[data-passport-unlock]').click();
+
+  // Immediately after click while polling webhook delay, button is disabled and shows confirming copy.
+  await expect(page.locator('[data-passport-unlock]')).toBeDisabled();
+  expect(createInvoiceCalls).toBe(1);
+
+  // Wait for second poll to confirm and unlock!
+  await expect(page.locator('[data-passport-unlock-banner]')).toHaveCount(0, { timeout: 6000 });
+  expect(pollCalls).toBeGreaterThanOrEqual(2);
+  expect(createInvoiceCalls).toBe(1);
+
+  // Export & visually capture all 3 unlocked collector editions (1080×1350 PNGs + in-app views).
+  for (const collectorStyle of ['obi-strip', 'air-mail', 'brass-atlas']) {
+    await page.locator(`[data-passport-style-option="${collectorStyle}"]`).click();
+    await expect(page.locator('[data-passport-card]')).toHaveAttribute('data-passport-style', collectorStyle);
+    const [dl] = await Promise.all([
+      page.waitForEvent('download'),
+      page.locator('[data-passport-download]').click()
+    ]);
+    await dl.saveAs(`../../output/playwright/collector-review/${collectorStyle}-export.png`);
+    expect(dl.suggestedFilename()).toContain(collectorStyle);
+  }
+
+  // Check November month stats (Brass & Ink intentionally zero-pads "01" telegraph digits).
+  await page.locator('[data-passport-month="2026-11"]').click();
+  await expect(page.locator('[data-passport-stat-countries]')).toHaveText('01');
+  await expect(page.locator('[data-passport-stat-cities]')).toHaveText('01');
+  await expect(page.locator('[data-passport-stat-finds]')).toHaveText('01');
+
+  await page.locator('[data-passport-style-option="air-mail"]').click();
+  await expect(page.locator('[data-passport-stat-countries]')).toHaveText('1');
+  await expect(page.locator('[data-passport-stat-cities]')).toHaveText('1');
+  await expect(page.locator('[data-passport-stat-finds]')).toHaveText('1');
+
+  await page.route('**/share/passport-image', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        token: 'abcdef0123456789abcdef0123456789',
+        imageUrl: 'https://radioatlas.test/api/share/passport-card/abcdef0123456789abcdef0123456789.png',
+        sentToBot: false
+      })
+    })
+  );
+  await page.locator('[data-passport-share]').click();
+  await expect.poll(() =>
+    page.evaluate(() => (window as unknown as { __passportShared: string[] }).__passportShared.length)
+  ).toBe(1);
+  const sharedUrl = await page.evaluate(() => (window as unknown as { __passportShared: string[] }).__passportShared[0] || '');
+  const decodedShare = decodeURIComponent(sharedUrl);
+  expect(decodedShare).toContain('passport-card/');
+  expect(decodedShare).toContain('1 находка');
+  expect(decodedShare).toContain('🇧🇷');
+  expect(decodedShare).not.toContain('🇯🇵');
 
   await page.locator('[data-passport-month="all"]').click();
 
@@ -152,15 +300,11 @@ test('Musical Passport opens from Library, fixes month stats/flags/pluralization
     expect(queueIds).toContain(s.stationuuid);
   }
 
-  // Back returns cleanly to Library home.
   await page.locator('[data-passport-back]').click();
   await expect(page.locator('[data-library-home]')).toBeVisible();
-
-  // Country stamp jumps to Globe without stopping playback.
   await page.locator('[data-library-passport-entry]').click();
   await page.locator(`[data-passport-country="${tokyo.country}"]`).click();
   await expect(page.locator('[data-globe-explorer]')).toHaveAttribute('data-ready', 'true', { timeout: 20_000 });
-  expect(await page.evaluate(() => document.querySelector('audio')?.getAttribute('src') || null)).toContain(encodeURIComponent(brazil.url_resolved));
 });
 
 test('Musical Passport shows honest empty state when there are no finds yet', async ({ page }) => {

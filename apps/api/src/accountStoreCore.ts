@@ -71,8 +71,11 @@ export {
   type BotOptInResult
 } from './account/core/botSubscriptionService.js';
 export {
+  accountOwnsProduct,
+  checkPreCheckoutPurchase,
   confirmBillingPurchase,
   createBillingPurchase,
+  getBillingPurchaseForAccount,
   listBillingProducts
 } from './account/core/billingService.js';
 export {

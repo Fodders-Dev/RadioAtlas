@@ -2,10 +2,13 @@ import { Buffer } from 'node:buffer';
 import { timingSafeEqual } from 'node:crypto';
 import type express from 'express';
 import {
+  accountOwnsProduct,
+  checkPreCheckoutPurchase,
   confirmBillingPurchase,
   createBillingPurchase,
   getAccountAuditTrail,
   getAccountByToken,
+  getBillingPurchaseForAccount,
   listBillingProducts
 } from './accountStore.js';
 import { getDb } from './account/core/repository.js';
@@ -16,6 +19,8 @@ import {
   getBearerToken,
   toClientProfile
 } from './routeSupport.js';
+
+const USER_RECONCILE_THROTTLE_MS = 3000;
 
 const isValidWebhookToken = (expected: string, provided: string | undefined): boolean => {
   if (!expected || !provided) return false;
@@ -34,6 +39,27 @@ export const registerBillingRoutes = (
     nodeEnv: string;
   }
 ) => {
+  let lastUserReconcileAt = 0;
+
+  const maybeReconcilePendingPurchases = async () => {
+    if (!options.telegramBotToken) return;
+    const now = Date.now();
+    if (now - lastUserReconcileAt < USER_RECONCILE_THROTTLE_MS) return;
+    lastUserReconcileAt = now;
+    try {
+      const db = await getDb();
+      await runReconcileSweep({
+        db,
+        fetchStarTransactions: () => fetchTelegramStarTransactions(options.telegramBotToken),
+        confirmPurchase: confirmBillingPurchase,
+        log: (line) => console.error(line),
+        now: () => Date.now()
+      });
+    } catch (err) {
+      console.warn('[billing] user-triggered reconcile failed', err instanceof Error ? err.message : err);
+    }
+  };
+
   app.get('/billing/telegram/products', async (_req, res) => {
     res.json({ products: await listBillingProducts() });
   });
@@ -58,6 +84,14 @@ export const registerBillingRoutes = (
         res.status(400).json({ error: 'invalid billing product' });
         return;
       }
+      if (!recipientAccountId && accountOwnsProduct(account, product.id)) {
+        res.status(409).json({
+          error: 'already_owned',
+          code: 'already_owned',
+          profile: toClientProfile(account)
+        });
+        return;
+      }
       const purchase = await createBillingPurchase(account.id, product.id, recipientAccountId);
       if (!purchase) {
         res.status(400).json({ error: 'invalid billing product' });
@@ -76,6 +110,92 @@ export const registerBillingRoutes = (
       });
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'invoice creation failed' });
+    }
+  });
+
+  app.get('/billing/telegram/purchase/:purchaseId', async (req, res) => {
+    const token = getBearerToken(req);
+    if (!token) {
+      res.status(401).json({ error: 'authorization required' });
+      return;
+    }
+    let account = await getAccountByToken(token);
+    if (!account) {
+      res.status(401).json({ error: 'session is invalid' });
+      return;
+    }
+    const purchaseId = typeof req.params?.purchaseId === 'string' ? req.params.purchaseId.trim() : '';
+    let purchase = await getBillingPurchaseForAccount(account.id, purchaseId);
+    if (!purchase) {
+      res.status(404).json({ error: 'purchase not found' });
+      return;
+    }
+    if (purchase.status === 'pending' && req.query?.reconcile === '1') {
+      await maybeReconcilePendingPurchases();
+      purchase = (await getBillingPurchaseForAccount(account.id, purchaseId)) || purchase;
+      account = (await getAccountByToken(token)) || account;
+    }
+    const unlocked = purchase.status === 'paid' || accountOwnsProduct(account, purchase.productId);
+    res.json({
+      purchase: {
+        id: purchase.id,
+        productId: purchase.productId,
+        status: purchase.status,
+        amount: purchase.amount,
+        currency: purchase.currency,
+        createdAt: purchase.createdAt,
+        updatedAt: purchase.updatedAt
+      },
+      unlocked,
+      profile: toClientProfile(account)
+    });
+  });
+
+  app.post('/billing/telegram/restore', async (req, res) => {
+    const token = getBearerToken(req);
+    if (!token) {
+      res.status(401).json({ error: 'authorization required' });
+      return;
+    }
+    let account = await getAccountByToken(token);
+    if (!account) {
+      res.status(401).json({ error: 'session is invalid' });
+      return;
+    }
+    const rawProductId = typeof req.body?.productId === 'string' ? req.body.productId : 'passport-collector';
+    const product = (await listBillingProducts()).find((candidate) => candidate.id === rawProductId);
+    if (!product) {
+      res.status(400).json({ error: 'invalid billing product' });
+      return;
+    }
+    if (!accountOwnsProduct(account, product.id)) {
+      await maybeReconcilePendingPurchases();
+      account = (await getAccountByToken(token)) || account;
+    }
+    res.json({
+      productId: product.id,
+      unlocked: accountOwnsProduct(account, product.id),
+      profile: toClientProfile(account)
+    });
+  });
+
+  app.post('/billing/telegram/pre-checkout-check', async (req, res) => {
+    const provided = req.header('x-internal-token');
+    if (!isValidWebhookToken(options.internalWebhookToken, provided ?? undefined)) {
+      res.status(401).json({ error: 'unauthorized webhook' });
+      return;
+    }
+    const purchaseId = typeof req.body?.purchaseId === 'string' ? req.body.purchaseId.trim() : '';
+    const totalAmount = typeof req.body?.totalAmount === 'number' ? req.body.totalAmount : null;
+    const currency = typeof req.body?.currency === 'string' ? req.body.currency : null;
+    try {
+      const result = await checkPreCheckoutPurchase(purchaseId, { totalAmount, currency });
+      res.json(result);
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        errorMessage: err instanceof Error ? err.message : 'pre-checkout check failed'
+      });
     }
   });
 

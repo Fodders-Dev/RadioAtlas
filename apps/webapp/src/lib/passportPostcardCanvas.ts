@@ -76,6 +76,48 @@ const STYLE_TOKENS: Record<PassportStyleId, ThemeTokens> = {
     chipBg: 'rgba(255, 255, 255, 0.08)',
     sealBg: '#83d9c3',
     stampInk: '#a5ebda'
+  },
+  'obi-strip': {
+    bgTop: '#f4ecd9',
+    bgBottom: '#e7dac0',
+    glow: 'rgba(198, 57, 40, 0.12)',
+    glowAlt: 'rgba(27, 25, 24, 0.08)',
+    ink: '#1b1918',
+    muted: '#5a5248',
+    accent: '#c63928',
+    line: 'rgba(27, 25, 24, 0.22)',
+    land: 'rgba(27, 25, 24, 0.13)',
+    chipBg: 'rgba(255, 252, 244, 0.9)',
+    sealBg: '#c63928',
+    stampInk: '#c63928'
+  },
+  'air-mail': {
+    bgTop: '#fcf7eb',
+    bgBottom: '#efe5cf',
+    glow: 'rgba(29, 59, 102, 0.08)',
+    glowAlt: 'rgba(182, 54, 44, 0.08)',
+    ink: '#1b283d',
+    muted: '#566378',
+    accent: '#b6362c',
+    line: 'rgba(29, 59, 102, 0.24)',
+    land: 'rgba(29, 59, 102, 0.14)',
+    chipBg: 'rgba(255, 253, 248, 0.9)',
+    sealBg: '#1d3b66',
+    stampInk: '#b6362c'
+  },
+  'brass-atlas': {
+    bgTop: '#0c1a1c',
+    bgBottom: '#12272a',
+    glow: 'rgba(214, 170, 94, 0.18)',
+    glowAlt: 'rgba(54, 118, 108, 0.18)',
+    ink: '#f4e6c7',
+    muted: '#a6b9b4',
+    accent: '#d6aa5e',
+    line: 'rgba(214, 170, 94, 0.34)',
+    land: 'rgba(214, 170, 94, 0.15)',
+    chipBg: 'rgba(214, 170, 94, 0.08)',
+    sealBg: '#d6aa5e',
+    stampInk: '#e6c077'
   }
 };
 
@@ -379,6 +421,564 @@ const drawPostmarkSeal = (
   ctx.restore();
 };
 
+const renderObiStripEdition = (
+  ctx: CanvasRenderingContext2D,
+  passport: MusicPassportSummary,
+  options: { style: PassportStyleId; month: PassportMonthRecap | null; labels: PassportCanvasLabels },
+  W: number,
+  H: number
+): Promise<Blob | null> => {
+  const t = STYLE_TOKENS['obi-strip'];
+  const grad = ctx.createLinearGradient(0, 0, W, H);
+  grad.addColorStop(0, t.bgTop);
+  grad.addColorStop(1, t.bgBottom);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+
+  // Half-peeking grooved vinyl disc from top-right (cleared cleanly from title)
+  ctx.save();
+  const vx = W - 64;
+  const vy = 228;
+  const vr = 222;
+  ctx.fillStyle = '#171514';
+  ctx.beginPath();
+  ctx.arc(vx, vy, vr, 0, Math.PI * 2);
+  ctx.fill();
+  for (let r = 92; r < vr - 10; r += 12) {
+    ctx.strokeStyle = r % 36 === 0 ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.05)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(vx, vy, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#c63928';
+  ctx.beginPath();
+  ctx.arc(vx, vy, 74, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,243,221,0.45)';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(vx, vy, 63, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = '#fff3dd';
+  ctx.textAlign = 'center';
+  ctx.font = '800 16px system-ui, -apple-system, sans-serif';
+  ctx.fillText('SIDE A', vx, vy - 16);
+  const findsVal = options.month ? options.month.findCount : passport.totalFinds;
+  ctx.font = '700 40px Georgia, serif';
+  ctx.fillText(String(findsVal), vx, vy + 24);
+  ctx.restore();
+
+  // Vermilion vertical Obi band along left edge
+  const obiW = 128;
+  ctx.fillStyle = '#c63928';
+  ctx.fillRect(0, 0, obiW, H);
+  ctx.save();
+  ctx.translate(68, H / 2 - 40);
+  ctx.rotate(-Math.PI / 2);
+  ctx.fillStyle = '#fff6e8';
+  ctx.textAlign = 'center';
+  ctx.font = '800 28px system-ui, -apple-system, sans-serif';
+  ctx.fillText('RADIOATLAS  ·  33⅓ RPM  ·  STEREO EDITION', 0, 10);
+  ctx.restore();
+  ctx.fillStyle = '#fff6e8';
+  ctx.fillRect(28, H - 140, 72, 2);
+  ctx.font = '700 22px ui-monospace, monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(passport.serialCode.split('·')[1]?.trim() || 'JP', obiW / 2, H - 96);
+
+  const x0 = obiW + 70;
+  const contentW = W - x0 - 70;
+  const titleMaxW = W - vx + 0 - x0 + 0;
+  const safeTitleW = Math.min(contentW - 260, W - vr - x0 - 80);
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#c63928';
+  ctx.font = '800 22px system-ui, -apple-system, sans-serif';
+  ctx.fillText('JAPANESE PRESS · LP', x0, 120);
+  ctx.fillStyle = t.muted;
+  ctx.font = '600 20px ui-monospace, monospace';
+  ctx.fillText(passport.serialCode, x0, 156);
+
+  const titleText = options.month ? options.month.label : options.labels.title;
+  ctx.fillStyle = t.ink;
+  ctx.font = '700 58px Georgia, serif';
+  const titleLines = wrapText(ctx, titleText, Math.max(360, safeTitleW), 2);
+  void titleMaxW;
+  titleLines.forEach((line, idx) => {
+    ctx.fillText(line, x0, 265 + idx * 68);
+  });
+
+  // Bold LP jacket stats band
+  const countriesVal = options.month ? options.month.countryCount : passport.countries.length;
+  const citiesVal = options.month ? options.month.cityCount : passport.uniqueCityCount;
+  ctx.fillStyle = t.ink;
+  ctx.fillRect(x0, 446, contentW, 5);
+  ctx.fillRect(x0, 588, contentW, 2);
+
+  const colW = contentW / 3;
+  [
+    { v: String(countriesVal), l: options.labels.countries },
+    { v: String(citiesVal), l: options.labels.cities },
+    { v: String(findsVal), l: options.labels.finds }
+  ].forEach((s, i) => {
+    const sx = x0 + i * colW;
+    ctx.fillStyle = t.ink;
+    ctx.font = '700 72px Georgia, serif';
+    ctx.fillText(s.v, sx, 530);
+    ctx.fillStyle = t.muted;
+    ctx.font = '700 19px system-ui, -apple-system, sans-serif';
+    ctx.fillText(s.l.toUpperCase(), sx, 566);
+  });
+
+  // Tracklist credits
+  const topStation = options.month?.topStationName || passport.topStations[0]?.stationName || '—';
+  const topTrack = options.month?.topTrack || passport.topStations[0]?.latestTrack || '—';
+
+  ctx.fillStyle = '#c63928';
+  ctx.font = '700 19px ui-monospace, monospace';
+  ctx.fillText(`A1 · ${options.labels.topStation.toUpperCase()}`, x0, 650);
+  ctx.fillStyle = t.ink;
+  ctx.font = '700 42px system-ui, -apple-system, sans-serif';
+  ctx.fillText(wrapText(ctx, topStation, contentW, 1)[0] ?? '—', x0, 704);
+
+  ctx.strokeStyle = t.line;
+  ctx.lineWidth = 2;
+  ctx.setLineDash([8, 6]);
+  ctx.beginPath();
+  ctx.moveTo(x0, 738);
+  ctx.lineTo(x0 + contentW, 738);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  ctx.fillStyle = '#c63928';
+  ctx.font = '700 19px ui-monospace, monospace';
+  ctx.fillText(`A2 · ${options.labels.signatureTrack.toUpperCase()}`, x0, 788);
+  ctx.fillStyle = t.ink;
+  ctx.font = 'italic 600 38px Georgia, serif';
+  wrapText(ctx, topTrack, contentW, 2).forEach((line, i) => {
+    ctx.fillText(line, x0, 842 + i * 48);
+  });
+
+  // Route atlas at bottom
+  const routePoints = options.month ? options.month.routePoints : passport.routePoints;
+  drawRouteMapPanel(ctx, t, 'obi-strip', routePoints, x0, 948, contentW, 250);
+
+  ctx.fillStyle = t.muted;
+  ctx.font = '600 20px system-ui, -apple-system, sans-serif';
+  ctx.fillText(options.labels.footer, x0, H - 72);
+
+  return new Promise<Blob | null>((resolve) => {
+    ctx.canvas.toBlob((blob) => resolve(blob), 'image/png');
+  });
+};
+
+const renderAirMailEdition = (
+  ctx: CanvasRenderingContext2D,
+  passport: MusicPassportSummary,
+  options: { style: PassportStyleId; month: PassportMonthRecap | null; labels: PassportCanvasLabels },
+  W: number,
+  H: number
+): Promise<Blob | null> => {
+  const t = STYLE_TOKENS['air-mail'];
+  ctx.fillStyle = t.bgTop;
+  ctx.fillRect(0, 0, W, H);
+
+  // Diagonal crimson & navy airmail chevrons top & bottom
+  const drawChevronBand = (y: number, h: number) => {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, y, W, h);
+    ctx.clip();
+    for (let sx = -h; sx < W + h; sx += 96) {
+      ctx.fillStyle = '#b6362c';
+      ctx.beginPath();
+      ctx.moveTo(sx, y + h);
+      ctx.lineTo(sx + 28, y);
+      ctx.lineTo(sx + 60, y);
+      ctx.lineTo(sx + 32, y + h);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#1d3b66';
+      ctx.beginPath();
+      ctx.moveTo(sx + 48, y + h);
+      ctx.lineTo(sx + 76, y);
+      ctx.lineTo(sx + 108, y);
+      ctx.lineTo(sx + 80, y + h);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  };
+  drawChevronBand(0, 38);
+  drawChevronBand(H - 38, 38);
+
+  // Navy Par Avion label (auto-sized with crisp symmetric padding)
+  const badgeText = 'PAR AVION · BY AIR MAIL';
+  ctx.font = '800 26px system-ui, -apple-system, sans-serif';
+  const badgeW = Math.ceil(ctx.measureText(badgeText).width) + 48;
+  ctx.fillStyle = '#1d3b66';
+  ctx.fillRect(80, 96, badgeW, 56);
+  ctx.fillStyle = '#fcf7eb';
+  ctx.fillText(badgeText, 104, 134);
+
+  ctx.fillStyle = t.muted;
+  ctx.font = '700 22px ui-monospace, monospace';
+  ctx.fillText(passport.serialCode, 80, 194);
+  if (options.month) {
+    ctx.fillStyle = '#b6362c';
+    ctx.font = '700 24px system-ui, -apple-system, sans-serif';
+    ctx.fillText(options.month.label.toUpperCase(), 80, 234);
+  }
+
+  const titleSize = fitTitleFont(ctx, options.labels.title, 620);
+  ctx.fillStyle = '#1d3b66';
+  ctx.font = `italic 700 ${Math.min(titleSize, 66)}px Georgia, serif`;
+  ctx.fillText(options.labels.title, 80, 326);
+
+  // Perforated linocut radio-tower postage stamp top-right
+  ctx.save();
+  ctx.translate(W - 196, 194);
+  ctx.rotate(0.055);
+  ctx.fillStyle = '#fdf6e6';
+  ctx.fillRect(-92, -110, 184, 220);
+  ctx.strokeStyle = '#b6362c';
+  ctx.lineWidth = 3;
+  ctx.setLineDash([8, 6]);
+  ctx.strokeRect(-92, -110, 184, 220);
+  ctx.setLineDash([]);
+  ctx.strokeRect(-76, -94, 152, 188);
+  ctx.fillStyle = '#1d3b66';
+  ctx.fillRect(-68, 46, 136, 38);
+  ctx.fillStyle = '#fdf6e6';
+  ctx.textAlign = 'center';
+  ctx.font = '800 20px system-ui, sans-serif';
+  ctx.fillText('75 ★ AIR', 0, 72);
+  // Radio tower
+  ctx.strokeStyle = '#b6362c';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(0, -34);
+  ctx.lineTo(-34, 38);
+  ctx.moveTo(0, -34);
+  ctx.lineTo(34, 38);
+  ctx.moveTo(-22, 14);
+  ctx.lineTo(22, 14);
+  ctx.moveTo(-12, -8);
+  ctx.lineTo(12, -8);
+  ctx.stroke();
+  ctx.fillStyle = '#b6362c';
+  ctx.beginPath();
+  ctx.arc(0, -40, 7, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#b6362c';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(0, -40, 20, Math.PI * 1.15, Math.PI * 1.85);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(0, -40, 34, Math.PI * 1.15, Math.PI * 1.85);
+  ctx.stroke();
+  ctx.restore();
+
+  // Flight manifest grid
+  const countriesVal = options.month ? options.month.countryCount : passport.countries.length;
+  const citiesVal = options.month ? options.month.cityCount : passport.uniqueCityCount;
+  const findsVal = options.month ? options.month.findCount : passport.totalFinds;
+  const gridX = 80;
+  const gridY = 392;
+  const gridW = W - 160;
+  const gridH = 148;
+  ctx.fillStyle = 'rgba(255,255,255,0.58)';
+  ctx.fillRect(gridX, gridY, gridW, gridH);
+  ctx.strokeStyle = '#1d3b66';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(gridX, gridY, gridW, gridH);
+
+  const colW = gridW / 3;
+  [
+    { v: String(countriesVal), l: options.labels.countries },
+    { v: String(citiesVal), l: options.labels.cities },
+    { v: String(findsVal), l: options.labels.finds }
+  ].forEach((s, i) => {
+    const cx = gridX + i * colW;
+    if (i > 0) {
+      ctx.beginPath();
+      ctx.moveTo(cx, gridY);
+      ctx.lineTo(cx, gridY + gridH);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#1d3b66';
+    ctx.font = '800 20px system-ui, sans-serif';
+    ctx.fillText(s.l.toUpperCase(), cx + 26, gridY + 42);
+    ctx.fillStyle = '#b6362c';
+    ctx.font = '800 68px ui-monospace, monospace';
+    ctx.fillText(s.v, cx + 26, gridY + 118);
+  });
+
+  // Route atlas
+  const routePoints = options.month ? options.month.routePoints : passport.routePoints;
+  drawRouteMapPanel(ctx, t, 'air-mail', routePoints, 80, 582, W - 160, 260);
+
+  // Visa stamps
+  const stamps: StampInput[] = (options.month ? options.month.countryStamps : passport.countries)
+    .slice(0, 6)
+    .map((c) => ({ code: c.countryCode || 'WL', label: c.countryLabel, count: c.findCount }));
+  let sx = 80;
+  let sy = 886;
+  stamps.forEach((stamp, idx) => {
+    ctx.font = '700 21px ui-monospace, monospace';
+    const text = `${stamp.code} · ${stamp.label}`;
+    const w = Math.min(ctx.measureText(text).width + 76, W - 160);
+    if (sx + w > W - 80 && sx > 80) {
+      sx = 80;
+      sy += 74;
+    }
+    ctx.save();
+    ctx.translate(sx + w / 2, sy + 26);
+    ctx.rotate(idx % 2 === 0 ? -0.035 : 0.03);
+    ctx.fillStyle = '#fffdf8';
+    ctx.fillRect(-w / 2, -26, w, 52);
+    ctx.strokeStyle = '#b6362c';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 4]);
+    ctx.strokeRect(-w / 2, -26, w, 52);
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#1d3b66';
+    ctx.textAlign = 'left';
+    ctx.fillText(text, -w / 2 + 16, 8);
+    ctx.fillStyle = '#b6362c';
+    ctx.textAlign = 'right';
+    ctx.fillText(`×${stamp.count}`, w / 2 - 14, 8);
+    ctx.restore();
+    sx += w + 18;
+  });
+
+  // Ticket stub footer
+  const stubY = 1044;
+  ctx.strokeStyle = '#1d3b66';
+  ctx.lineWidth = 2.5;
+  ctx.setLineDash([10, 8]);
+  ctx.beginPath();
+  ctx.moveTo(80, stubY);
+  ctx.lineTo(W - 80, stubY);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  const topStation = options.month?.topStationName || passport.topStations[0]?.stationName || '—';
+  const topTrack = options.month?.topTrack || passport.topStations[0]?.latestTrack || '—';
+
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#b6362c';
+  ctx.font = '800 19px system-ui, sans-serif';
+  ctx.fillText(options.labels.topStation.toUpperCase(), 80, stubY + 52);
+  ctx.fillStyle = '#1d3b66';
+  ctx.font = '700 36px system-ui, sans-serif';
+  ctx.fillText(wrapText(ctx, topStation, 420, 1)[0] ?? '—', 80, stubY + 102);
+
+  ctx.fillStyle = '#b6362c';
+  ctx.font = '800 19px system-ui, sans-serif';
+  ctx.fillText(options.labels.signatureTrack.toUpperCase(), 540, stubY + 52);
+  ctx.fillStyle = '#1d3b66';
+  ctx.font = 'italic 600 32px Georgia, serif';
+  wrapText(ctx, topTrack, 460, 2).forEach((line, i) => {
+    ctx.fillText(line, 540, stubY + 100 + i * 40);
+  });
+
+  ctx.fillStyle = t.muted;
+  ctx.font = '600 20px system-ui, sans-serif';
+  ctx.fillText(options.labels.footer, 80, H - 72);
+
+  return new Promise<Blob | null>((resolve) => {
+    ctx.canvas.toBlob((blob) => resolve(blob), 'image/png');
+  });
+};
+
+const renderBrassAtlasEdition = (
+  ctx: CanvasRenderingContext2D,
+  passport: MusicPassportSummary,
+  options: { style: PassportStyleId; month: PassportMonthRecap | null; labels: PassportCanvasLabels },
+  W: number,
+  H: number
+): Promise<Blob | null> => {
+  const t = STYLE_TOKENS['brass-atlas'];
+  const grad = ctx.createLinearGradient(0, 0, W, H);
+  grad.addColorStop(0, t.bgTop);
+  grad.addColorStop(1, t.bgBottom);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+
+  // Outer double brass nautical border + corner brackets
+  ctx.strokeStyle = 'rgba(214, 170, 94, 0.56)';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(42, 42, W - 84, H - 84);
+  ctx.strokeStyle = 'rgba(214, 170, 94, 0.28)';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(58, 58, W - 116, H - 116);
+
+  const bracket = (x: number, y: number, dx: number, dy: number) => {
+    ctx.strokeStyle = '#d6aa5e';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(x + dx * 42, y);
+    ctx.lineTo(x, y);
+    ctx.lineTo(x, y + dy * 42);
+    ctx.stroke();
+  };
+  bracket(42, 42, 1, 1);
+  bracket(W - 42, 42, -1, 1);
+  bracket(42, H - 42, 1, -1);
+  bracket(W - 42, H - 42, -1, -1);
+
+  // 16-point geometric brass compass rose in top-right
+  ctx.save();
+  ctx.translate(W - 210, 210);
+  ctx.strokeStyle = 'rgba(214, 170, 94, 0.45)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(0, 0, 122, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([4, 8]);
+  ctx.beginPath();
+  ctx.arc(0, 0, 102, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  for (let i = 0; i < 16; i += 1) {
+    const major = i % 4 === 0;
+    const mid = i % 2 === 0 && !major;
+    const outer = major ? 112 : mid ? 82 : 56;
+    ctx.save();
+    ctx.rotate((i * Math.PI) / 8);
+    ctx.fillStyle = major ? 'rgba(214,170,94,0.85)' : mid ? 'rgba(214,170,94,0.5)' : 'rgba(214,170,94,0.28)';
+    ctx.beginPath();
+    ctx.moveTo(0, -outer);
+    ctx.lineTo(10, 0);
+    ctx.lineTo(0, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = 'rgba(214,170,94,0.18)';
+    ctx.beginPath();
+    ctx.moveTo(0, -outer);
+    ctx.lineTo(-10, 0);
+    ctx.lineTo(0, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.fillStyle = '#d6aa5e';
+  ctx.beginPath();
+  ctx.arc(0, 0, 14, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#0c1a1c';
+  ctx.beginPath();
+  ctx.arc(0, 0, 6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Header
+  ctx.fillStyle = '#d6aa5e';
+  ctx.font = '700 21px ui-monospace, monospace';
+  ctx.fillText('TELEGRAPH CHART · BRASS & INK', 96, 132);
+  ctx.fillStyle = t.muted;
+  ctx.font = '600 20px ui-monospace, monospace';
+  ctx.fillText(passport.serialCode, 96, 170);
+
+  if (options.month) {
+    ctx.fillStyle = '#d6aa5e';
+    ctx.font = '600 24px ui-monospace, monospace';
+    ctx.fillText(options.month.label.toUpperCase(), 96, 226);
+  }
+
+  const titleSize = fitTitleFont(ctx, options.labels.title, 580);
+  ctx.fillStyle = t.ink;
+  ctx.font = `italic 600 ${Math.min(titleSize, 66)}px Georgia, serif`;
+  ctx.fillText(options.labels.title, 96, 316);
+
+  // Monospace telemetry stats strip
+  const countriesVal = options.month ? options.month.countryCount : passport.countries.length;
+  const citiesVal = options.month ? options.month.cityCount : passport.uniqueCityCount;
+  const findsVal = options.month ? options.month.findCount : passport.totalFinds;
+
+  ctx.strokeStyle = 'rgba(214, 170, 94, 0.36)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(96, 382);
+  ctx.lineTo(W - 96, 382);
+  ctx.moveTo(96, 540);
+  ctx.lineTo(W - 96, 540);
+  ctx.stroke();
+
+  const colW = (W - 192) / 3;
+  [
+    { tag: 'LAT', v: String(countriesVal).padStart(2, '0'), l: options.labels.countries },
+    { tag: 'LON', v: String(citiesVal).padStart(2, '0'), l: options.labels.cities },
+    { tag: 'LOG', v: String(findsVal).padStart(2, '0'), l: options.labels.finds }
+  ].forEach((s, i) => {
+    const sx = 96 + i * colW;
+    ctx.fillStyle = '#d6aa5e';
+    ctx.font = '700 18px ui-monospace, monospace';
+    ctx.fillText(`${s.tag} · ${s.l.toUpperCase()}`, sx, 424);
+    ctx.fillStyle = t.ink;
+    ctx.font = '700 76px ui-monospace, monospace';
+    ctx.fillText(s.v, sx, 512);
+  });
+
+  // Route atlas chart
+  const routePoints = options.month ? options.month.routePoints : passport.routePoints;
+  drawRouteMapPanel(ctx, t, 'brass-atlas', routePoints, 96, 586, W - 192, 310);
+
+  // Credits + embossed brass wax seal
+  const topStation = options.month?.topStationName || passport.topStations[0]?.stationName || '—';
+  const topTrack = options.month?.topTrack || passport.topStations[0]?.latestTrack || '—';
+
+  ctx.fillStyle = '#d6aa5e';
+  ctx.font = '700 19px ui-monospace, monospace';
+  ctx.fillText(options.labels.topStation.toUpperCase(), 96, 982);
+  ctx.fillStyle = t.ink;
+  ctx.font = '700 42px system-ui, sans-serif';
+  ctx.fillText(wrapText(ctx, topStation, W - 360, 1)[0] ?? '—', 96, 1036);
+
+  ctx.fillStyle = '#d6aa5e';
+  ctx.font = '700 19px ui-monospace, monospace';
+  ctx.fillText(options.labels.signatureTrack.toUpperCase(), 96, 1106);
+  ctx.fillStyle = t.ink;
+  ctx.font = 'italic 600 36px Georgia, serif';
+  wrapText(ctx, topTrack, W - 360, 2).forEach((line, i) => {
+    ctx.fillText(line, 96, 1158 + i * 44);
+  });
+
+  // Wax seal
+  ctx.save();
+  ctx.translate(W - 180, 1074);
+  const sealGrad = ctx.createRadialGradient(-20, -20, 8, 0, 0, 74);
+  sealGrad.addColorStop(0, '#ebd08a');
+  sealGrad.addColorStop(1, '#a97b32');
+  ctx.fillStyle = sealGrad;
+  ctx.beginPath();
+  ctx.arc(0, 0, 72, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(26,21,12,0.3)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(0, 0, 58, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = '#1a150c';
+  ctx.textAlign = 'center';
+  ctx.font = '900 16px ui-monospace, monospace';
+  ctx.fillText('ATLAS', 0, -8);
+  ctx.font = '700 28px Georgia, serif';
+  ctx.fillText('★', 0, 26);
+  ctx.restore();
+
+  ctx.fillStyle = t.muted;
+  ctx.font = '600 20px ui-monospace, monospace';
+  ctx.fillText(options.labels.footer, 96, H - 84);
+
+  return new Promise<Blob | null>((resolve) => {
+    ctx.canvas.toBlob((blob) => resolve(blob), 'image/png');
+  });
+};
+
 export const renderPassportPostcardPng = async (
   passport: MusicPassportSummary,
   options: {
@@ -395,6 +995,10 @@ export const renderPassportPostcardPng = async (
   canvas.height = H;
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
+
+  if (options.style === 'obi-strip') return renderObiStripEdition(ctx, passport, options, W, H);
+  if (options.style === 'air-mail') return renderAirMailEdition(ctx, passport, options, W, H);
+  if (options.style === 'brass-atlas') return renderBrassAtlasEdition(ctx, passport, options, W, H);
 
   const t = STYLE_TOKENS[options.style] ?? STYLE_TOKENS.paper;
 

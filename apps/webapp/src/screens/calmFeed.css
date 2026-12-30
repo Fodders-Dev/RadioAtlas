@@ -21,7 +21,7 @@
 .calm-scene-edition { position: absolute; bottom: 12px; left: 22px; font-size: 8px; letter-spacing: 3px; color: #fbe3c2b0; }
 .calm-scene-orb, .calm-scene-ribbon, .calm-scene-disc { display: none; }
 
-.calm-scene--liquid { background: linear-gradient(165deg, #d5864977, #c9743622 40%, #4e251dcc), url(/images/calm/sound-glass.webp) center center / cover; }
+.calm-scene--liquid { background: radial-gradient(ellipse at 18% 24%, #e8a45c 0%, #c86d3a 36%, #6a3122 72%, #3a1d1b 100%), repeating-radial-gradient(ellipse at 72% 88%, rgba(255, 224, 174, 0.14) 0 14px, transparent 14px 30px); }
 .calm-scene--liquid .calm-scene-orb { display: block; position: absolute; top: 21%; left: -45%; height: 390px; width: 440px; border: 1px solid #fff3; border-radius: 50%; transform: rotate(-40deg); box-shadow: 0 0 0 16px #ffd99408, 0 0 0 17px #ffd99430, 0 0 0 36px #fff1, 0 0 0 37px #fff2; }
 
 .calm-scene--vinyl { background: radial-gradient(ellipse at 0 20%, #e7b268, #a35f38 42%, #41221e); }

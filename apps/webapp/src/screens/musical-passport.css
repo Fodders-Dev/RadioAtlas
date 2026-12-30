@@ -444,6 +444,482 @@
 .swatch-night-earth { background: linear-gradient(135deg, #0d1a33, #f0b65e); }
 .swatch-vinyl-gold { background: linear-gradient(135deg, #231b16, #e5b864); }
 .swatch-aurora-ink { background: linear-gradient(135deg, #0f2629, #83d9c3); }
+.swatch-obi-strip { background: linear-gradient(90deg, #c63928 0 36%, #f4ecd9 36% 74%, #1b1918 74% 100%); }
+.swatch-air-mail { background: linear-gradient(135deg, #b6362c 0 30%, #f9f4e8 30% 70%, #1d3b66 70% 100%); }
+.swatch-brass-atlas { background: linear-gradient(135deg, #0c1a1c 0 65%, #d6aa5e 65% 100%); }
+
+/* Bespoke collector edition 1: Japanese Press (LP sleeve + vertical Obi + vinyl disc) */
+.passport-edition-obi {
+  --pass-top: #f4ecd9;
+  --pass-bottom: #ebe0c6;
+  --pass-ink: #1b1918;
+  --pass-muted: #5a5248;
+  --pass-accent: #c63928;
+  --pass-line: rgba(27, 25, 24, 0.22);
+  --pass-chip: rgba(255, 252, 244, 0.88);
+  padding: 0;
+  gap: 0;
+  grid-template-columns: 44px minmax(0, 1fr);
+  border-radius: 14px;
+  border: 1.5px solid rgba(27, 25, 24, 0.22);
+}
+
+.passport-obi-band {
+  position: relative;
+  z-index: 2;
+  background: #c63928;
+  color: #fff6e8;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 4px;
+}
+
+.passport-obi-vert {
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  opacity: 0.94;
+}
+
+.passport-obi-code {
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  padding: 4px 2px;
+  border-top: 1px solid rgba(255, 246, 232, 0.55);
+}
+
+.passport-obi-vinyl {
+  position: absolute;
+  top: -66px;
+  right: -102px;
+  width: 190px;
+  height: 190px;
+  border-radius: 50%;
+  background:
+    repeating-radial-gradient(circle, #141312 0 4px, #252220 4px 5px);
+  box-shadow: -8px 8px 24px rgba(0, 0, 0, 0.24);
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.passport-obi-vinyl-label {
+  width: 62px;
+  height: 62px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #e2533f, #b42e20);
+  color: #fff3dd;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  box-shadow: inset 0 0 0 3px rgba(255, 243, 221, 0.35);
+}
+
+.passport-obi-vinyl-label small {
+  font-size: 7px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+
+.passport-obi-vinyl-label strong {
+  font-family: Georgia, serif;
+  font-size: 18px;
+  margin-top: 2px;
+}
+
+.passport-obi-inner {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: 14px;
+  padding: 20px 20px 22px;
+  min-width: 0;
+}
+
+.passport-edition-obi .passport-card-top {
+  max-width: calc(100% - 86px);
+}
+
+.passport-obi-title {
+  margin: 0;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: clamp(20px, 4.4vw, 28px);
+  font-weight: 700;
+  line-height: 1.08;
+  letter-spacing: -0.025em;
+  max-width: calc(100% - 92px);
+  overflow-wrap: break-word;
+  color: #1b1918;
+}
+
+.passport-obi-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 10px 0;
+  border-top: 2px solid #1b1918;
+  border-bottom: 1px solid rgba(27, 25, 24, 0.25);
+}
+
+.passport-obi-meta-grid > div {
+  display: grid;
+  gap: 2px;
+}
+
+.passport-obi-meta-grid strong {
+  font-family: Georgia, serif;
+  font-size: 26px;
+  line-height: 1;
+}
+
+.passport-obi-meta-grid span {
+  font-size: 10px;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #5a5248;
+}
+
+.passport-obi-credits {
+  display: grid;
+  gap: 8px;
+}
+
+.passport-obi-credit-row {
+  display: grid;
+  gap: 2px;
+  padding-bottom: 7px;
+  border-bottom: 1px dashed rgba(27, 25, 24, 0.25);
+}
+
+.passport-obi-credit-row small {
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  font-size: 10px;
+  font-weight: 700;
+  color: #c63928;
+  letter-spacing: 0.06em;
+}
+
+.passport-obi-credit-row strong,
+.passport-obi-credit-row em {
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+
+/* Bespoke collector edition 2: Par Avion (Airmail envelope + linocut stamp) */
+.passport-edition-airmail {
+  --pass-top: #fcf7eb;
+  --pass-bottom: #f2ead8;
+  --pass-ink: #1b283d;
+  --pass-muted: #566378;
+  --pass-accent: #b6362c;
+  --pass-line: rgba(29, 59, 102, 0.22);
+  --pass-chip: rgba(255, 253, 248, 0.9);
+  padding: 0;
+  gap: 0;
+  border-radius: 12px;
+  border: 1.5px solid rgba(29, 59, 102, 0.28);
+}
+
+.passport-airmail-chevron {
+  height: 12px;
+  background: repeating-linear-gradient(
+    -45deg,
+    #b6362c 0 14px,
+    #fcf7eb 14px 22px,
+    #1d3b66 22px 36px,
+    #fcf7eb 36px 44px
+  );
+}
+
+.passport-airmail-inner {
+  display: grid;
+  gap: 14px;
+  padding: 18px 20px;
+}
+
+.passport-airmail-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.passport-airmail-kicker-box {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.passport-airmail-badge {
+  display: inline-block;
+  justify-self: start;
+  padding: 4px 9px;
+  background: #1d3b66;
+  color: #fcf7eb;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  border-radius: 3px;
+}
+
+.passport-airmail-stamp {
+  flex: 0 0 66px;
+  width: 66px;
+  padding: 3px;
+  background:
+    radial-gradient(circle at 0 4px, transparent 2.5px, #fcf7eb 2.6px) left / 8px 8px repeat-y,
+    #fdf6e6;
+  border: 1px dashed rgba(182, 54, 44, 0.55);
+  box-shadow: 0 4px 10px rgba(29, 59, 102, 0.14);
+  transform: rotate(3.2deg);
+}
+
+.passport-airmail-stamp-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.passport-airmail-manifest {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border: 1.5px solid #1d3b66;
+  background: rgba(255, 255, 255, 0.5);
+}
+
+.passport-airmail-manifest > div {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border-right: 1px solid rgba(29, 59, 102, 0.28);
+}
+
+.passport-airmail-manifest > div:last-child {
+  border-right: 0;
+}
+
+.passport-airmail-manifest small {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: #1d3b66;
+}
+
+.passport-airmail-manifest strong {
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  font-size: 24px;
+  font-weight: 800;
+  color: #b6362c;
+}
+
+.passport-airmail-stub {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1.5px dashed rgba(29, 59, 102, 0.35);
+}
+
+.passport-airmail-stub > div {
+  display: grid;
+  gap: 2px;
+}
+
+.passport-airmail-stub small {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: #b6362c;
+}
+
+.passport-airmail-stub strong,
+.passport-airmail-stub em {
+  font-size: 14.5px;
+  color: #1b283d;
+  overflow-wrap: anywhere;
+}
+
+/* Bespoke collector edition 3: Brass & Ink (Nautical telegraph chart) */
+.passport-edition-brass {
+  --pass-top: #0c1a1c;
+  --pass-bottom: #12272a;
+  --pass-glow: rgba(214, 170, 94, 0.18);
+  --pass-ink: #f4e6c7;
+  --pass-muted: #a6b9b4;
+  --pass-accent: #d6aa5e;
+  --pass-line: rgba(214, 170, 94, 0.36);
+  --pass-chip: rgba(214, 170, 94, 0.08);
+  border-radius: 16px;
+  border: 1.5px solid rgba(214, 170, 94, 0.56);
+  box-shadow: inset 0 0 0 5px #0c1a1c, inset 0 0 0 6px rgba(214, 170, 94, 0.32), 0 22px 42px -26px rgba(0, 0, 0, 0.65);
+}
+
+.passport-brass-corner {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border-color: #d6aa5e;
+  border-style: solid;
+  pointer-events: none;
+}
+
+.passport-brass-corner.tl { top: 10px; left: 10px; border-width: 2px 0 0 2px; }
+.passport-brass-corner.tr { top: 10px; right: 10px; border-width: 2px 2px 0 0; }
+.passport-brass-corner.bl { bottom: 10px; left: 10px; border-width: 0 0 2px 2px; }
+.passport-brass-corner.br { bottom: 10px; right: 10px; border-width: 0 2px 2px 0; }
+
+.passport-brass-compass {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 96px;
+  height: 96px;
+  color: #d6aa5e;
+  opacity: 0.42;
+  pointer-events: none;
+}
+
+.passport-brass-telemetry {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  padding: 12px 0;
+  border-top: 1px solid rgba(214, 170, 94, 0.34);
+  border-bottom: 1px solid rgba(214, 170, 94, 0.34);
+}
+
+.passport-brass-telemetry > div {
+  display: grid;
+  gap: 3px;
+}
+
+.passport-brass-telemetry small {
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  color: #d6aa5e;
+}
+
+.passport-brass-telemetry strong {
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1;
+  color: #f4e6c7;
+}
+
+.passport-brass-footer {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.passport-brass-copy {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+
+.passport-brass-copy p {
+  margin: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.passport-brass-copy small {
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  color: #d6aa5e;
+}
+
+.passport-brass-copy strong,
+.passport-brass-copy em {
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+
+.passport-brass-wax {
+  flex: 0 0 56px;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 32%, #e8c47a, #b08238);
+  color: #1a150c;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.36), inset 0 0 0 2px rgba(26, 21, 12, 0.25);
+  line-height: 1;
+}
+
+.passport-brass-wax small {
+  font-size: 7.5px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+}
+
+.passport-brass-wax strong {
+  font-size: 15px;
+  margin-top: 2px;
+}
+
+.passport-unlock-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.passport-btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 13px;
+  border-radius: 22px;
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--calm-line, var(--border)));
+  background: transparent;
+  color: var(--calm-ink, var(--text));
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.passport-btn-ghost svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.passport-btn-primary:disabled,
+.passport-btn-secondary:disabled,
+.passport-btn-ghost:disabled {
+  opacity: 0.62;
+  cursor: wait;
+}
 
 .passport-free-note,
 .passport-unlocked-note {
@@ -751,5 +1227,9 @@
 
 @media (max-width: 350px) {
   .passport-card { padding: 18px 16px; }
-  .passport-export-row button { flex: 1 1 100%; }
+  .passport-edition-obi { padding: 0; grid-template-columns: 34px minmax(0, 1fr); }
+  .passport-edition-airmail { padding: 0; }
+  .passport-obi-title { max-width: 100%; }
+  .passport-export-row button,
+  .passport-unlock-actions button { flex: 1 1 100%; }
 }

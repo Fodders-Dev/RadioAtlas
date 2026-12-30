@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { BillingProduct, BillingProductId, BillingPurchase } from './types.js';
+import type { BillingProduct, BillingProductId, BillingPurchase, StoredAccount } from './types.js';
 import {
   BILLING_PRODUCTS,
   PREMIUM_ENTITLEMENTS,
@@ -15,6 +15,112 @@ import {
   recordAuditEventSync,
   saveAccount
 } from './repository.js';
+
+const mapBillingPurchaseRow = (row: Record<string, unknown>): BillingPurchase => ({
+  id: String(row.id),
+  accountId: String(row.account_id),
+  recipientAccountId: safeText(row.recipient_account_id) || null,
+  productId: safeText(row.product_id) as BillingProductId,
+  kind: safeText(row.kind) as BillingProduct['kind'],
+  amount: safeNumber(row.amount) ?? 0,
+  currency: 'XTR',
+  status: safeText(row.status) as BillingPurchase['status'],
+  provider: 'telegram-stars',
+  payload: safeText(row.payload),
+  telegramChargeId: safeText(row.telegram_charge_id) || null,
+  createdAt: safeNumber(row.created_at) ?? Date.now(),
+  updatedAt: safeNumber(row.updated_at) ?? Date.now()
+});
+
+export const accountOwnsProduct = (
+  account: StoredAccount | null | undefined,
+  productId: BillingProductId
+): boolean => {
+  if (!account) return false;
+  if (productId === 'passport-collector') {
+    // Do NOT check account.isPremium — that reflects Telegram Premium on the identity,
+    // not RadioAtlas Premium or a purchased collector passport entitlement.
+    return Boolean(
+      account.premiumStatus === 'premium' ||
+      account.entitlements.includes('cosmetic-pack')
+    );
+  }
+  return false;
+};
+
+export const getBillingPurchaseForAccount = async (
+  accountId: string,
+  purchaseId: string
+): Promise<BillingPurchase | null> => {
+  if (!accountId || !purchaseId) return null;
+  const db = await getDb();
+  const row = db
+    .prepare(
+      'SELECT * FROM billing_purchases WHERE id = ? AND (account_id = ? OR recipient_account_id = ?) LIMIT 1'
+    )
+    .get(purchaseId, accountId, accountId) as Record<string, unknown> | undefined;
+  return row ? mapBillingPurchaseRow(row) : null;
+};
+
+export type PreCheckoutCheckResult =
+  | { ok: true; purchaseId: string; productId: BillingProductId }
+  | { ok: false; reason: 'not_found' | 'already_paid' | 'already_owned' | 'amount_mismatch' | 'currency_mismatch'; errorMessage: string };
+
+export const checkPreCheckoutPurchase = async (
+  purchaseId: string,
+  options: { totalAmount?: number | null; currency?: string | null } = {}
+): Promise<PreCheckoutCheckResult> => {
+  if (!purchaseId) {
+    return {
+      ok: false,
+      reason: 'not_found',
+      errorMessage: 'Счёт не найден. Пожалуйста, откройте оформление заново в приложении.'
+    };
+  }
+  const db = await getDb();
+  const row = db
+    .prepare('SELECT * FROM billing_purchases WHERE id = ? LIMIT 1')
+    .get(purchaseId) as Record<string, unknown> | undefined;
+  if (!row) {
+    return {
+      ok: false,
+      reason: 'not_found',
+      errorMessage: 'Счёт не найден или устарел. Попробуйте ещё раз из приложения.'
+    };
+  }
+  const purchase = mapBillingPurchaseRow(row);
+  if (options.currency && options.currency !== purchase.currency) {
+    return {
+      ok: false,
+      reason: 'currency_mismatch',
+      errorMessage: 'Некорректная валюта оплаты. Создайте новый счёт в приложении.'
+    };
+  }
+  if (typeof options.totalAmount === 'number' && Number.isFinite(options.totalAmount) && options.totalAmount !== purchase.amount) {
+    return {
+      ok: false,
+      reason: 'amount_mismatch',
+      errorMessage: 'Сумма счёта изменилась. Обновите страницу и попробуйте снова.'
+    };
+  }
+  if (purchase.status === 'paid') {
+    return {
+      ok: false,
+      reason: 'already_paid',
+      errorMessage: 'Этот счёт уже оплачен — повторное списание отменено.'
+    };
+  }
+  const targetAccountId = purchase.recipientAccountId || purchase.accountId;
+  const targetAccount = getAccountByIdSync(db, targetAccountId);
+  if (accountOwnsProduct(targetAccount, purchase.productId)) {
+    return {
+      ok: false,
+      reason: 'already_owned',
+      errorMessage: 'Коллекционные издания паспорта уже открыты на вашем аккаунте.'
+    };
+  }
+  return { ok: true, purchaseId: purchase.id, productId: purchase.productId };
+};
 
 export const listBillingProducts = async () => BILLING_PRODUCTS;
 
