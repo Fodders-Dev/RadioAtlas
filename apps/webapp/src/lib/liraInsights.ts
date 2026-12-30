@@ -4,6 +4,8 @@ import { countryCodeOf, localizedCountry } from './countryName';
 import { stationGenreFamily, type GenreFamily } from './stationGenre';
 
 const MS_PER_DAY = 86_400_000;
+const EVENING_SESSION_SHIFT_MS = 5 * 3_600_000;
+const MIN_CONSECUTIVE_SESSION_GAP_MS = 10 * 3_600_000;
 const STREAK_LOOKBACK_DAYS = 14;
 const API_SUMMARY_MAX_CHARS = 200;
 
@@ -110,39 +112,40 @@ const FALLBACK_NEIGHBORS: readonly NeighborCandidate[] = [
 ];
 
 type GenreCopy = {
+  ruStationGenPl: string;
   ruAcc: string;
-  ruGender: 'm' | 'f' | 'n';
+  enStation: string;
   en: string;
 };
 
 const GENRE_COPY: Record<MusicGenreFamily, GenreCopy> = {
-  electronic: { ruAcc: 'электронику', ruGender: 'f', en: 'electronic music' },
-  jazz: { ruAcc: 'джаз', ruGender: 'm', en: 'jazz' },
-  chill: { ruAcc: 'спокойную музыку', ruGender: 'f', en: 'chill music' },
-  rock: { ruAcc: 'рок', ruGender: 'm', en: 'rock' },
-  hiphop: { ruAcc: 'хип-хоп', ruGender: 'm', en: 'hip-hop' },
-  classical: { ruAcc: 'классику', ruGender: 'f', en: 'classical music' },
-  world: { ruAcc: 'музыку мира', ruGender: 'f', en: 'world music' },
-  pop: { ruAcc: 'поп-музыку', ruGender: 'f', en: 'pop music' }
+  electronic: { ruStationGenPl: 'электронных станций', ruAcc: 'электронику', enStation: 'electronic stations', en: 'electronic music' },
+  jazz: { ruStationGenPl: 'джазовых станций', ruAcc: 'джаз', enStation: 'jazz stations', en: 'jazz' },
+  chill: { ruStationGenPl: 'спокойных станций', ruAcc: 'спокойную музыку', enStation: 'chill stations', en: 'chill music' },
+  rock: { ruStationGenPl: 'рок-станций', ruAcc: 'рок', enStation: 'rock stations', en: 'rock' },
+  hiphop: { ruStationGenPl: 'хип-хоп станций', ruAcc: 'хип-хоп', enStation: 'hip-hop stations', en: 'hip-hop' },
+  classical: { ruStationGenPl: 'классических станций', ruAcc: 'классику', enStation: 'classical stations', en: 'classical music' },
+  world: { ruStationGenPl: 'станций с музыкой мира', ruAcc: 'музыку мира', enStation: 'world music stations', en: 'world music' },
+  pop: { ruStationGenPl: 'поп-станций', ruAcc: 'поп-музыку', enStation: 'pop stations', en: 'pop music' }
 };
 
-// Natural adjective forms for common radio countries in Russian and English.
-const COUNTRY_ADJ_RU: Record<string, { m: string; f: string; n: string }> = {
-  JP: { m: 'японский', f: 'японскую', n: 'японское' },
-  KR: { m: 'корейский', f: 'корейскую', n: 'корейское' },
-  GB: { m: 'британский', f: 'британскую', n: 'британское' },
-  DE: { m: 'немецкий', f: 'немецкую', n: 'немецкое' },
-  FR: { m: 'французский', f: 'французскую', n: 'французское' },
-  US: { m: 'американский', f: 'американскую', n: 'американское' },
-  BR: { m: 'бразильский', f: 'бразильскую', n: 'бразильское' },
-  IT: { m: 'итальянский', f: 'итальянскую', n: 'итальянское' },
-  ES: { m: 'испанский', f: 'испанскую', n: 'испанское' },
-  RU: { m: 'российский', f: 'российскую', n: 'российское' },
-  NL: { m: 'нидерландский', f: 'нидерландскую', n: 'нидерландское' },
-  SE: { m: 'шведский', f: 'шведскую', n: 'шведское' },
-  CA: { m: 'канадский', f: 'канадскую', n: 'канадское' },
-  AR: { m: 'аргентинский', f: 'аргентинскую', n: 'аргентинское' },
-  TR: { m: 'турецкий', f: 'турецкую', n: 'турецкое' }
+// Natural genitive plural forms for honest "tracks from X genre stations" phrasing.
+const COUNTRY_ADJ_RU_GEN_PL: Record<string, string> = {
+  JP: 'японских',
+  KR: 'корейских',
+  GB: 'британских',
+  DE: 'немецких',
+  FR: 'французских',
+  US: 'американских',
+  BR: 'бразильских',
+  IT: 'итальянских',
+  ES: 'испанских',
+  RU: 'российских',
+  NL: 'нидерландских',
+  SE: 'шведских',
+  CA: 'канадских',
+  AR: 'аргентинских',
+  TR: 'турецких'
 };
 
 const COUNTRY_ADJ_EN: Record<string, string> = {
@@ -186,16 +189,21 @@ const timeWindowOfHour = (hour: number): TimeWindow => {
   return 'evening';
 };
 
-const maxConsecutiveRun = (dayNumbers: Iterable<number>): number => {
-  const sorted = [...new Set(dayNumbers)].sort((a, b) => a - b);
-  if (!sorted.length) return 0;
+const maxConsecutiveSessionRun = (dayTimestamps: ReadonlyMap<number, number>): number => {
+  const entries = [...dayTimestamps.entries()].sort((a, b) => a[0] - b[0]);
+  if (!entries.length) return 0;
   let best = 1;
   let current = 1;
-  for (let i = 1; i < sorted.length; i += 1) {
-    if (sorted[i]! - sorted[i - 1]! === 1) {
+  for (let i = 1; i < entries.length; i += 1) {
+    const [prevDay, prevTs] = entries[i - 1]!;
+    const [day, ts] = entries[i]!;
+    // Require both the next logical evening AND a genuine >= 10h gap between
+    // sessions so late-night saves around midnight (e.g. 23:55 and 00:05) never
+    // count as two consecutive evenings.
+    if (day - prevDay === 1 && Math.abs(ts - prevTs) >= MIN_CONSECUTIVE_SESSION_GAP_MS) {
       current += 1;
       if (current > best) best = current;
-    } else {
+    } else if (day !== prevDay) {
       current = 1;
     }
   }
@@ -205,20 +213,20 @@ const maxConsecutiveRun = (dayNumbers: Iterable<number>): number => {
 const clampApiSummary = (value: string): string =>
   value.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, API_SUMMARY_MAX_CHARS);
 
-const formatRuGenrePhrase = (countryCode: string, genre: MusicGenreFamily, station: StationLite, locale: string): string => {
+const formatRuStationPhrase = (countryCode: string, genre: MusicGenreFamily, station: StationLite, locale: string): string => {
   const genreInfo = GENRE_COPY[genre];
-  const adj = COUNTRY_ADJ_RU[countryCode];
-  if (adj) return `${adj[genreInfo.ruGender]} ${genreInfo.ruAcc}`;
+  const adj = COUNTRY_ADJ_RU_GEN_PL[countryCode];
+  if (adj) return `${adj} ${genreInfo.ruStationGenPl}`;
   const country = localizedCountry(station, locale);
-  return country ? `${genreInfo.ruAcc} из ${country}` : genreInfo.ruAcc;
+  return country ? `${genreInfo.ruStationGenPl} (${country})` : genreInfo.ruStationGenPl;
 };
 
-const formatEnGenrePhrase = (countryCode: string, genre: MusicGenreFamily, station: StationLite, locale: string): string => {
+const formatEnStationPhrase = (countryCode: string, genre: MusicGenreFamily, station: StationLite, locale: string): string => {
   const genreInfo = GENRE_COPY[genre];
   const adj = COUNTRY_ADJ_EN[countryCode];
-  if (adj) return `${adj} ${genreInfo.en}`;
+  if (adj) return `${adj} ${genreInfo.enStation}`;
   const country = localizedCountry(station, locale);
-  return country ? `${genreInfo.en} from ${country}` : genreInfo.en;
+  return country ? `${genreInfo.enStation} from ${country}` : genreInfo.enStation;
 };
 
 const pickNeighbor = (sourceCode: string, catalogPool: readonly StationLite[]): NeighborCandidate => {
@@ -270,14 +278,15 @@ export const detectLiraInsight = ({
     }
   }
 
-  // Priority 1: Multi-evening / multi-day country + genre family streak.
+  // Priority 1: Multi-evening / multi-day country + station genre family streak.
   type GroupEntry = {
     countryCode: string;
     genre: MusicGenreFamily;
     station: StationLite;
     findCount: number;
     days: Set<number>;
-    eveningDays: Set<number>;
+    eveningDayTs: Map<number, number>;
+    earliestTs: number;
     latestTs: number;
   };
   const groups = new Map<string, GroupEntry>();
@@ -298,26 +307,39 @@ export const detectLiraInsight = ({
         station,
         findCount: 0,
         days: new Set(),
-        eveningDays: new Set(),
-        latestTs: 0
+        eveningDayTs: new Map(),
+        earliestTs: item.timestamp,
+        latestTs: item.timestamp
       };
       groups.set(key, group);
     }
     group.findCount += 1;
     group.days.add(dayNum);
     if (isEveningHour(new Date(item.timestamp).getHours())) {
-      group.eveningDays.add(dayNum);
+      // Shift 00:00–04:59 back by 5h so 23:55 and 00:05 belong to the same evening session.
+      const logicalEveningDay = localDayNumber(item.timestamp - EVENING_SESSION_SHIFT_MS);
+      const prevTs = group.eveningDayTs.get(logicalEveningDay);
+      if (prevTs === undefined || item.timestamp > prevTs) {
+        group.eveningDayTs.set(logicalEveningDay, item.timestamp);
+      }
     }
+    if (item.timestamp < group.earliestTs) group.earliestTs = item.timestamp;
     if (item.timestamp > group.latestTs) group.latestTs = item.timestamp;
   }
 
   const rankedGroups = [...groups.values()]
     .map((group) => ({
       ...group,
-      eveningStreak: maxConsecutiveRun(group.eveningDays),
+      eveningStreak: maxConsecutiveSessionRun(group.eveningDayTs),
       dayCount: group.days.size
     }))
-    .filter((group) => group.eveningStreak >= 2 || (group.dayCount >= 2 && group.findCount >= 3))
+    .filter(
+      (group) =>
+        group.eveningStreak >= 2 ||
+        (group.dayCount >= 2 &&
+          group.findCount >= 3 &&
+          group.latestTs - group.earliestTs >= MIN_CONSECUTIVE_SESSION_GAP_MS)
+    )
     .sort(
       (a, b) =>
         b.eveningStreak - a.eveningStreak ||
@@ -335,14 +357,14 @@ export const detectLiraInsight = ({
     const findsNounRu = pluralRu(topGroup.findCount, 'находка', 'находки', 'находок');
 
     if (isEn) {
-      const phrase = formatEnGenrePhrase(topGroup.countryCode, topGroup.genre, topGroup.station, locale);
+      const stationPhrase = formatEnStationPhrase(topGroup.countryCode, topGroup.genre, topGroup.station, locale);
       const genreName = GENRE_COPY[topGroup.genre].en;
       const headline = isConsecutiveEvening
-        ? `You’ve saved ${phrase} ${topGroup.eveningStreak} evenings in a row. Want to hear what’s playing in ${neighbor.cityEn} tonight?`
-        : `You’ve saved ${phrase} ${topGroup.findCount} times over the past days. Want to hear how it sounds in ${neighbor.cityEn}?`;
+        ? `You’ve saved tracks from ${stationPhrase} ${topGroup.eveningStreak} evenings in a row. Want to hear what’s playing in ${neighbor.cityEn} tonight?`
+        : `You’ve saved tracks from ${stationPhrase} ${topGroup.findCount} times over the past days. Want to hear how it sounds in ${neighbor.cityEn}?`;
       const apiSummary = isConsecutiveEvening
-        ? `Saved ${phrase} ${topGroup.eveningStreak} evenings in a row (${topGroup.findCount} finds)`
-        : `Saved ${phrase} ${topGroup.findCount} times across ${topGroup.dayCount} days`;
+        ? `Saved tracks from ${stationPhrase} ${topGroup.eveningStreak} evenings in a row (${topGroup.findCount} finds)`
+        : `Saved tracks from ${stationPhrase} ${topGroup.findCount} times across ${topGroup.dayCount} days`;
       return {
         kind: 'genre-country-streak',
         headline,
@@ -356,14 +378,14 @@ export const detectLiraInsight = ({
       };
     }
 
-    const phraseRu = formatRuGenrePhrase(topGroup.countryCode, topGroup.genre, topGroup.station, locale);
+    const stationPhraseRu = formatRuStationPhrase(topGroup.countryCode, topGroup.genre, topGroup.station, locale);
     const genreAcc = GENRE_COPY[topGroup.genre].ruAcc;
     const headline = isConsecutiveEvening
-      ? `Ты уже ${topGroup.eveningStreak} ${countWordRu} подряд сохраняешь ${phraseRu}. Давай сегодня послушаем, что играет в ${neighbor.cityLocativeRu}?`
-      : `За последние дни ты уже ${topGroup.findCount} ${findsWordRu} сохранил ${phraseRu}. Давай послушаем, как это звучит в ${neighbor.cityLocativeRu}?`;
+      ? `Ты уже ${topGroup.eveningStreak} ${countWordRu} подряд сохраняешь треки с ${stationPhraseRu}. Давай сегодня послушаем, что играет в ${neighbor.cityLocativeRu}?`
+      : `За последние дни ты уже ${topGroup.findCount} ${findsWordRu} сохранил треки с ${stationPhraseRu}. Давай послушаем, как это звучит в ${neighbor.cityLocativeRu}?`;
     const apiSummary = isConsecutiveEvening
-      ? `${topGroup.eveningStreak} ${countWordRu} подряд сохраняет ${phraseRu} (${topGroup.findCount} ${findsNounRu})`
-      : `${topGroup.findCount} ${findsNounRu} за ${topGroup.dayCount} дн.: ${phraseRu}`;
+      ? `${topGroup.eveningStreak} ${countWordRu} подряд сохраняет треки с ${stationPhraseRu} (${topGroup.findCount} ${findsNounRu})`
+      : `${topGroup.findCount} ${findsNounRu} за ${topGroup.dayCount} дн. с ${stationPhraseRu}`;
 
     return {
       kind: 'genre-country-streak',
@@ -422,12 +444,20 @@ export const detectLiraInsight = ({
     };
   }
 
-  // Priority 3: Time-of-day ritual (>= 3 finds across >= 2 distinct days in the current window).
+  // Priority 3: Time-of-day ritual (>= 3 finds across >= 2 distinct logical sessions in the current window).
   const currentWindow = timeWindowOfHour(new Date(now).getHours());
   if (currentWindow !== 'day') {
     const matching = valid.filter((item) => timeWindowOfHour(new Date(item.timestamp).getHours()) === currentWindow);
-    const matchingDays = new Set(matching.map((item) => localDayNumber(item.timestamp)));
-    if (matching.length >= 3 && matchingDays.size >= 2) {
+    const matchingDays = new Set(
+      matching.map((item) =>
+        currentWindow === 'night' || currentWindow === 'evening'
+          ? localDayNumber(item.timestamp - EVENING_SESSION_SHIFT_MS)
+          : localDayNumber(item.timestamp)
+      )
+    );
+    const matchingTimes = matching.map((item) => item.timestamp);
+    const spanMs = matchingTimes.length ? Math.max(...matchingTimes) - Math.min(...matchingTimes) : 0;
+    if (matching.length >= 3 && matchingDays.size >= 2 && spanMs >= MIN_CONSECUTIVE_SESSION_GAP_MS) {
       if (isEn) {
         const label = currentWindow === 'night' ? 'late at night' : currentWindow === 'morning' ? 'in the morning' : 'in the evening';
         const ask = currentWindow === 'night'

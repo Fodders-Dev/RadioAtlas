@@ -274,19 +274,19 @@ export const buildNightCityLightsGeoJSON = (
     addLight(lat, lon, weight);
   }
 
-  // Group radio hubs into coarser 1.5° cells and cap station-derived intensity so dense
+  // Group radio hubs into coarser 2.0° cells and cap station-derived intensity so dense
   // European catalog clusters add subtle amber warmth instead of blowing out to white.
   const stationCounts = new Map<string, { lat: number; lon: number; count: number }>();
   for (const p of points) {
-    const lat = Math.round(p.lat / 1.5) * 1.5;
-    const lon = Math.round(p.lon / 1.5) * 1.5;
+    const lat = Math.round(p.lat / 2) * 2;
+    const lon = Math.round(p.lon / 2) * 2;
     const key = `${lat}:${lon}`;
     const prev = stationCounts.get(key);
     if (prev) prev.count += 1;
     else stationCounts.set(key, { lat, lon, count: 1 });
   }
   for (const hub of stationCounts.values()) {
-    const weight = clamp(0.38 + Math.log2(hub.count + 1) * 0.08, 0.38, 0.7);
+    const weight = clamp(0.36 + Math.log2(hub.count + 1) * 0.06, 0.36, 0.62);
     addLight(hub.lat, hub.lon, weight);
   }
 

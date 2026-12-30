@@ -124,17 +124,49 @@
   --pass-chip: rgba(255, 255, 255, 0.10);
 }
 
-.passport-card-rings {
+.passport-card-motif {
   position: absolute;
-  top: -70px;
-  right: -70px;
-  width: 240px;
-  height: 240px;
+  top: -84px;
+  right: -84px;
+  width: 280px;
+  height: 280px;
   border-radius: 50%;
-  border: 1px solid var(--pass-line);
-  box-shadow: 0 0 0 28px transparent, 0 0 0 29px var(--pass-line), 0 0 0 58px transparent, 0 0 0 59px var(--pass-line);
+  border: 0;
+  background: repeating-radial-gradient(
+    circle,
+    transparent 0 29px,
+    var(--pass-line) 29px 30.2px
+  );
+  box-shadow: none;
   pointer-events: none;
-  opacity: 0.7;
+  opacity: 0.72;
+}
+
+.passport-card-motif.is-vinyl-gold {
+  width: 300px;
+  height: 300px;
+  top: -92px;
+  right: -92px;
+  background: repeating-radial-gradient(
+    circle,
+    transparent 0 11px,
+    color-mix(in srgb, var(--pass-accent) 45%, transparent) 11px 12px
+  );
+  box-shadow: none;
+  opacity: 0.52;
+}
+
+.passport-card-motif.is-aurora-ink {
+  top: -60px;
+  left: -40px;
+  right: -40px;
+  width: auto;
+  height: 150px;
+  border-radius: 50%;
+  border: 0;
+  background: linear-gradient(100deg, transparent, rgba(131, 217, 195, 0.2), rgba(124, 156, 236, 0.16), transparent);
+  box-shadow: none;
+  filter: blur(18px);
 }
 
 .passport-card-top {
@@ -154,10 +186,64 @@
   color: var(--pass-accent);
 }
 
+.passport-card-serial {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--pass-muted);
+  font-variant-numeric: tabular-nums;
+}
+
 .passport-card-period {
+  position: relative;
+  margin-top: -10px;
   font-size: 12px;
   font-weight: 650;
   color: var(--pass-muted);
+}
+
+.passport-card-atlas {
+  position: relative;
+  overflow: hidden;
+  border-radius: 16px;
+  border: 1px solid var(--pass-line);
+  background: color-mix(in srgb, var(--pass-ink) 4%, transparent);
+}
+
+.passport-card-atlas svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 360 / 142;
+}
+
+.passport-card-atlas .atlas-grid line {
+  stroke: var(--pass-line);
+  stroke-width: 0.6;
+  opacity: 0.5;
+}
+
+.passport-card-atlas .atlas-land {
+  fill: color-mix(in srgb, var(--pass-accent) 16%, transparent);
+}
+
+.passport-card-atlas .atlas-arc {
+  fill: none;
+  stroke: var(--pass-accent);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+  opacity: 0.85;
+}
+
+.passport-card-atlas .atlas-halo {
+  fill: var(--pass-accent);
+  opacity: 0.28;
+}
+
+.passport-card-atlas .atlas-dot {
+  fill: var(--pass-accent);
+  stroke: var(--pass-top);
+  stroke-width: 1.2;
 }
 
 .passport-card-stats {
@@ -193,26 +279,88 @@
   position: relative;
   display: flex;
   flex-wrap: wrap;
-  gap: 7px;
+  gap: 9px;
+  padding: 2px 0;
 }
 
-.passport-stamp-chip {
+.passport-visa-stamp {
   display: inline-flex;
   align-items: center;
+  gap: 6px;
   padding: 6px 11px;
-  border-radius: 999px;
-  border: 1px solid var(--pass-line);
+  border-radius: 10px;
+  border: 1.5px dashed color-mix(in srgb, var(--pass-accent) 65%, var(--pass-line));
   background: var(--pass-chip);
-  font-size: 12.5px;
-  font-weight: 620;
+  font-size: 12px;
+  font-weight: 650;
+  transform: rotate(var(--stamp-angle, 0deg));
+}
+
+.passport-visa-code {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--pass-accent);
+}
+
+.passport-visa-count {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 760;
+  color: var(--pass-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .passport-card-highlight {
   position: relative;
-  display: grid;
-  gap: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   padding-top: 14px;
   border-top: 1px solid var(--pass-line);
+}
+
+.passport-highlight-copy {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.passport-postmark-seal {
+  flex: 0 0 68px;
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  border: 1.5px solid color-mix(in srgb, var(--pass-accent) 62%, transparent);
+  box-shadow: inset 0 0 0 4px transparent, inset 0 0 0 5px color-mix(in srgb, var(--pass-accent) 32%, transparent);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  transform: rotate(-10deg);
+  color: var(--pass-accent);
+  line-height: 1.1;
+  text-align: center;
+}
+
+.passport-postmark-seal small {
+  font-size: 7px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.passport-postmark-seal strong {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 9.5px;
+  font-weight: 700;
+  margin-top: 1px;
+}
+
+.passport-postmark-seal span {
+  font-size: 8px;
+  font-weight: 700;
+  opacity: 0.85;
 }
 
 .passport-card-highlight p {
@@ -297,11 +445,52 @@
 .swatch-vinyl-gold { background: linear-gradient(135deg, #231b16, #e5b864); }
 .swatch-aurora-ink { background: linear-gradient(135deg, #0f2629, #83d9c3); }
 
-.passport-free-note {
+.passport-free-note,
+.passport-unlocked-note {
   margin: 0;
   font-size: 12px;
   line-height: 1.4;
   color: var(--calm-secondary, var(--muted));
+}
+
+.passport-unlocked-note {
+  color: var(--accent);
+  font-weight: 650;
+}
+
+.passport-unlock-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 15px;
+  border-radius: 18px;
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--calm-line, var(--border)));
+  background: color-mix(in srgb, var(--accent) 8%, var(--calm-solid, var(--surface)));
+}
+
+.passport-unlock-copy {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  flex: 1 1 200px;
+}
+
+.passport-unlock-copy strong {
+  font-size: 13.5px;
+  color: var(--calm-ink, var(--text));
+}
+
+.passport-unlock-copy p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--calm-secondary, var(--muted));
+}
+
+.passport-unlock-btn {
+  flex: 0 0 auto;
 }
 
 .passport-export-row {

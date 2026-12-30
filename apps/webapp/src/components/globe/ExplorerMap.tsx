@@ -93,24 +93,35 @@ const worldZoomForSize = (width: number, height: number) => {
   return Math.max(0, Math.min(phoneCeiling, fittedZoom));
 };
 
-// Keep single-station European dots crisp while letting major radio hubs
-// (Moscow 350+, SPb 100+, Tokyo, London) read proportionally to their count.
+// Keep single-station European clouds translucent so borders and coastlines stay legible,
+// while letting major radio hubs (Moscow 350+, SPb 100+, Tokyo, London) stand out warmly.
 // MapLibre requires ['zoom'] to be the OUTER interpolate expression.
 const NORMAL_GLOW_RADIUS: maplibregl.ExpressionSpecification = [
   'interpolate', ['linear'], ['zoom'],
-  0, ['interpolate', ['linear'], ['coalesce', ['get', 'count'], 1], 1, 2.0, 5, 3.6, 25, 5.4, 100, 7.2, 300, 9.0],
-  4, ['interpolate', ['linear'], ['coalesce', ['get', 'count'], 1], 1, 4.4, 5, 6.2, 25, 8.2, 100, 10.5, 300, 12.5],
-  10, ['interpolate', ['linear'], ['coalesce', ['get', 'count'], 1], 1, 7.5, 5, 9.5, 25, 11.5, 100, 14.0, 300, 16.5]
+  0, ['interpolate', ['linear'], ['coalesce', ['get', 'count'], 1], 1, 1.5, 5, 3.0, 25, 4.6, 100, 6.2, 300, 7.8],
+  4, ['interpolate', ['linear'], ['coalesce', ['get', 'count'], 1], 1, 3.8, 5, 5.6, 25, 7.6, 100, 9.8, 300, 11.8],
+  10, ['interpolate', ['linear'], ['coalesce', ['get', 'count'], 1], 1, 7.2, 5, 9.0, 25, 11.2, 100, 13.6, 300, 16.0]
 ];
 const NORMAL_DOT_RADIUS: maplibregl.ExpressionSpecification = [
   'interpolate', ['linear'], ['zoom'],
-  0, ['interpolate', ['linear'], ['coalesce', ['get', 'count'], 1], 1, 0.85, 5, 1.45, 25, 2.15, 100, 2.9, 300, 3.6],
-  3, ['interpolate', ['linear'], ['coalesce', ['get', 'count'], 1], 1, 1.35, 5, 2.1, 25, 2.9, 100, 3.8, 300, 4.6],
-  6, ['interpolate', ['linear'], ['coalesce', ['get', 'count'], 1], 1, 2.2, 5, 3.0, 25, 4.0, 100, 5.0, 300, 6.0],
+  0, ['interpolate', ['linear'], ['coalesce', ['get', 'count'], 1], 1, 0.58, 5, 1.35, 25, 2.0, 100, 2.75, 300, 3.4],
+  3, ['interpolate', ['linear'], ['coalesce', ['get', 'count'], 1], 1, 1.15, 5, 1.95, 25, 2.75, 100, 3.6, 300, 4.4],
+  6, ['interpolate', ['linear'], ['coalesce', ['get', 'count'], 1], 1, 2.1, 5, 2.9, 25, 3.9, 100, 4.9, 300, 5.9],
   10, ['interpolate', ['linear'], ['coalesce', ['get', 'count'], 1], 1, 3.4, 5, 4.4, 25, 5.6, 100, 6.8, 300, 8.0]
 ];
-const NORMAL_DOT_OPACITY: maplibregl.ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 0, 0.64, 3, 0.86, 6, 0.97];
-const NORMAL_STROKE_WIDTH: maplibregl.ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 0, 0.1, 3.5, 0.25, 6, 0.45];
+const NORMAL_DOT_OPACITY: maplibregl.ExpressionSpecification = [
+  'interpolate', ['linear'], ['zoom'],
+  0, ['interpolate', ['linear'], ['coalesce', ['get', 'count'], 1], 1, 0.36, 5, 0.68, 25, 0.82, 100, 0.9],
+  3, ['interpolate', ['linear'], ['coalesce', ['get', 'count'], 1], 1, 0.68, 5, 0.84, 25, 0.94],
+  6, 0.96
+];
+const NORMAL_STROKE_WIDTH: maplibregl.ExpressionSpecification = [
+  'interpolate', ['linear'], ['zoom'],
+  0, 0,
+  4.2, 0,
+  5.5, 0.28,
+  8, 0.45
+];
 const NORMAL_DOT_COLOR = genreColorExpression() as maplibregl.ExpressionSpecification;
 const PERSONAL_GLOW_RADIUS = 10;
 const PERSONAL_DOT_RADIUS = 5.5;
@@ -270,10 +281,10 @@ const buildStyle = (
         type: 'circle',
         source: 'city-lights',
         paint: {
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 0, ['*', ['get', 'weight'], 5.4], 4, ['*', ['get', 'weight'], 9.0]],
-          'circle-color': '#f59828',
-          'circle-blur': 1.2,
-          'circle-opacity': ['*', ['get', 'intensity'], 0.36]
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 0, ['*', ['get', 'weight'], 5.0], 4, ['*', ['get', 'weight'], 8.6]],
+          'circle-color': '#f09628',
+          'circle-blur': 1.25,
+          'circle-opacity': ['*', ['get', 'intensity'], 0.30]
         }
       },
       {
@@ -281,10 +292,10 @@ const buildStyle = (
         type: 'circle',
         source: 'city-lights',
         paint: {
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 0, ['*', ['get', 'weight'], 1.45], 4, ['*', ['get', 'weight'], 2.4]],
-          'circle-color': '#ffd26b',
-          'circle-blur': 0.5,
-          'circle-opacity': ['*', ['get', 'intensity'], 0.74]
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 0, ['*', ['get', 'weight'], 1.35], 4, ['*', ['get', 'weight'], 2.2]],
+          'circle-color': '#ffcb66',
+          'circle-blur': 0.55,
+          'circle-opacity': ['*', ['get', 'intensity'], 0.52]
         }
       },
       // Luminous great-circle arc drawn during long flights between stations.

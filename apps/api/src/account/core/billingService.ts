@@ -129,6 +129,14 @@ export const confirmBillingPurchase = async (
       [...targetAccount.entitlements, ...PREMIUM_ENTITLEMENTS],
       'telegram-stars'
     );
+  } else if (purchase.productId === 'passport-collector') {
+    nextAccount = applyEntitlementPreset(
+      targetAccount,
+      targetAccount.premiumStatus === 'premium' ? 'premium' : 'supporter',
+      targetAccount.supporterTier === 'patron' ? 'patron' : 'supporter',
+      [...targetAccount.entitlements, ...SUPPORTER_ENTITLEMENTS, 'cosmetic-pack'],
+      'telegram-stars'
+    );
   } else {
     nextAccount = applyEntitlementPreset(
       targetAccount,

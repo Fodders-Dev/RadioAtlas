@@ -42,6 +42,22 @@ export const savePassportStyle = (style: PassportStyleId): void => {
   }
 };
 
+export type PassportRoutePoint = {
+  lat: number;
+  lon: number;
+  label: string;
+  countryCode: string | null;
+  findCount: number;
+};
+
+export type PassportMonthCountry = {
+  country: string;
+  countryLabel: string;
+  countryCode: string | null;
+  flagEmoji: string;
+  findCount: number;
+};
+
 export type PassportCountryStamp = {
   country: string;
   countryLabel: string;
@@ -68,9 +84,12 @@ export type PassportMonthRecap = {
   label: string;
   findCount: number;
   countryCount: number;
+  cityCount: number;
   topStationName: string;
   topTrack: string;
   countries: string[];
+  countryStamps: PassportMonthCountry[];
+  routePoints: PassportRoutePoint[];
 };
 
 export type MusicPassportSummary = {
@@ -79,6 +98,8 @@ export type MusicPassportSummary = {
   uniqueCityCount: number;
   topStations: PassportTopStation[];
   months: PassportMonthRecap[];
+  routePoints: PassportRoutePoint[];
+  serialCode: string;
   firstFindAt: number | null;
   lastFindAt: number | null;
 };
@@ -106,6 +127,56 @@ const formatMonthLabel = (year: number, monthIndex: number, locale: string): str
   }
 };
 
+const hasValidCoords = (station: StationLite | null): station is StationLite & { geo_lat: number; geo_long: number } =>
+  Boolean(
+    station &&
+    typeof station.geo_lat === 'number' &&
+    typeof station.geo_long === 'number' &&
+    Number.isFinite(station.geo_lat) &&
+    Number.isFinite(station.geo_long) &&
+    Math.abs(station.geo_lat) <= 90 &&
+    Math.abs(station.geo_long) <= 180 &&
+    !(Math.abs(station.geo_lat) < 0.0001 && Math.abs(station.geo_long) < 0.0001)
+  );
+
+const buildRoutePoints = (
+  entries: ReadonlyArray<{ lat: number; lon: number; label: string; countryCode: string | null; findCount: number; firstTs: number }>
+): PassportRoutePoint[] =>
+  [...entries]
+    .sort((a, b) => a.firstTs - b.firstTs)
+    .slice(-16)
+    .map(({ lat, lon, label, countryCode, findCount }) => ({ lat, lon, label, countryCode, findCount }));
+
+const buildSerialCode = (totalFinds: number, topCode: string | null, firstFindAt: number | null): string => {
+  const year = firstFindAt ? String(new Date(firstFindAt).getFullYear()).slice(-2) : '26';
+  const count = String(totalFinds).padStart(2, '0').slice(-3);
+  const code = topCode && /^[A-Z]{2}$/.test(topCode) ? topCode : 'WL';
+  return `RA-${year} · ${count}${code}`;
+};
+
+export const formatPassportStatLabel = (
+  kind: 'countries' | 'cities' | 'finds',
+  count: number,
+  locale: string
+): string => {
+  const isRu = locale.toLowerCase().startsWith('ru');
+  if (isRu) {
+    let cat: Intl.LDMLPluralRule = 'other';
+    try {
+      cat = new Intl.PluralRules('ru').select(count);
+    } catch {
+      cat = count === 1 ? 'one' : 'many';
+    }
+    if (kind === 'countries') return cat === 'one' ? 'страна' : cat === 'few' ? 'страны' : 'стран';
+    if (kind === 'cities') return cat === 'one' ? 'город' : cat === 'few' ? 'города' : 'городов';
+    return cat === 'one' ? 'находка' : cat === 'few' ? 'находки' : 'находок';
+  }
+  const singular = count === 1;
+  if (kind === 'countries') return singular ? 'country' : 'countries';
+  if (kind === 'cities') return singular ? 'city' : 'cities';
+  return singular ? 'find' : 'finds';
+};
+
 export const buildMusicPassport = ({
   trackHistory,
   knownStations,
@@ -123,6 +194,8 @@ export const buildMusicPassport = ({
       uniqueCityCount: 0,
       topStations: [],
       months: [],
+      routePoints: [],
+      serialCode: 'RA-26 · 00WL',
       firstFindAt: null,
       lastFindAt: null
     };
@@ -155,12 +228,22 @@ export const buildMusicPassport = ({
     latestTrack: string;
     latestTimestamp: number;
   };
+  type RouteAcc = {
+    lat: number;
+    lon: number;
+    label: string;
+    countryCode: string | null;
+    findCount: number;
+    firstTs: number;
+  };
   type MonthAcc = {
     key: string;
     year: number;
     monthIndex: number;
     findCount: number;
-    countries: Set<string>;
+    cities: Set<string>;
+    countries: Map<string, PassportMonthCountry>;
+    routeMap: Map<string, RouteAcc>;
     stationCounts: Map<string, number>;
     topTrack: string;
     latestTimestamp: number;
@@ -170,6 +253,7 @@ export const buildMusicPassport = ({
   const stationAccMap = new Map<string, StationAcc>();
   const monthMap = new Map<string, MonthAcc>();
   const globalCities = new Set<string>();
+  const globalRouteMap = new Map<string, RouteAcc>();
 
   let firstFindAt: number | null = null;
   let lastFindAt: number | null = null;
@@ -195,22 +279,47 @@ export const buildMusicPassport = ({
       if (lastFindAt === null || ts > lastFindAt) lastFindAt = ts;
     }
 
+    const cityKey = city && rawCountry ? `${rawCountry}::${city.toLocaleLowerCase()}` : '';
+    if (cityKey) globalCities.add(cityKey);
+
+    let routeCoord: { key: string; lat: number; lon: number; label: string } | null = null;
+    if (hasValidCoords(station)) {
+      const rLat = Math.round(station.geo_lat * 10) / 10;
+      const rLon = Math.round(station.geo_long * 10) / 10;
+      routeCoord = {
+        key: `${rLat}:${rLon}`,
+        lat: station.geo_lat,
+        lon: station.geo_long,
+        label: city || countryLabel || find.stationName
+      };
+      const existingRoute = globalRouteMap.get(routeCoord.key);
+      if (existingRoute) {
+        existingRoute.findCount += 1;
+        if (ts > 0 && (existingRoute.firstTs === 0 || ts < existingRoute.firstTs)) {
+          existingRoute.firstTs = ts;
+        }
+      } else {
+        globalRouteMap.set(routeCoord.key, {
+          lat: routeCoord.lat,
+          lon: routeCoord.lon,
+          label: routeCoord.label,
+          countryCode,
+          findCount: 1,
+          firstTs: ts
+        });
+      }
+    }
+
     if (rawCountry) {
       const existing = countryMap.get(rawCountry);
       if (existing) {
         existing.findCount += 1;
         existing.stations.add(find.stationId);
-        if (city) {
-          existing.cities.add(city);
-          globalCities.add(`${rawCountry}::${city.toLocaleLowerCase()}`);
-        }
+        if (city) existing.cities.add(city);
         if (ts > existing.lastTimestamp) existing.lastTimestamp = ts;
       } else {
         const cities = new Set<string>();
-        if (city) {
-          cities.add(city);
-          globalCities.add(`${rawCountry}::${city.toLocaleLowerCase()}`);
-        }
+        if (city) cities.add(city);
         countryMap.set(rawCountry, {
           country: rawCountry,
           countryLabel: countryLabel || rawCountry,
@@ -248,29 +357,58 @@ export const buildMusicPassport = ({
       const d = new Date(ts);
       if (Number.isFinite(d.getTime())) {
         const key = monthKeyOf(d);
-        const existingMonth = monthMap.get(key);
+        let month = monthMap.get(key);
         const sName = find.stationName || station?.name || find.stationId;
-        if (existingMonth) {
-          existingMonth.findCount += 1;
-          if (countryLabel) existingMonth.countries.add(countryLabel);
-          existingMonth.stationCounts.set(sName, (existingMonth.stationCounts.get(sName) ?? 0) + 1);
-          if (ts >= existingMonth.latestTimestamp) {
-            existingMonth.latestTimestamp = ts;
-            existingMonth.topTrack = find.track;
-          }
-        } else {
-          const countries = new Set<string>();
-          if (countryLabel) countries.add(countryLabel);
-          monthMap.set(key, {
+        if (!month) {
+          month = {
             key,
             year: d.getFullYear(),
             monthIndex: d.getMonth(),
-            findCount: 1,
-            countries,
-            stationCounts: new Map([[sName, 1]]),
+            findCount: 0,
+            cities: new Set(),
+            countries: new Map(),
+            routeMap: new Map(),
+            stationCounts: new Map(),
             topTrack: find.track,
             latestTimestamp: ts
-          });
+          };
+          monthMap.set(key, month);
+        }
+        month.findCount += 1;
+        if (cityKey) month.cities.add(cityKey);
+        if (rawCountry) {
+          const prevCountry = month.countries.get(rawCountry);
+          if (prevCountry) prevCountry.findCount += 1;
+          else {
+            month.countries.set(rawCountry, {
+              country: rawCountry,
+              countryLabel: countryLabel || rawCountry,
+              countryCode,
+              flagEmoji,
+              findCount: 1
+            });
+          }
+        }
+        if (routeCoord) {
+          const prevRoute = month.routeMap.get(routeCoord.key);
+          if (prevRoute) {
+            prevRoute.findCount += 1;
+            if (ts < prevRoute.firstTs) prevRoute.firstTs = ts;
+          } else {
+            month.routeMap.set(routeCoord.key, {
+              lat: routeCoord.lat,
+              lon: routeCoord.lon,
+              label: routeCoord.label,
+              countryCode,
+              findCount: 1,
+              firstTs: ts
+            });
+          }
+        }
+        month.stationCounts.set(sName, (month.stationCounts.get(sName) ?? 0) + 1);
+        if (ts >= month.latestTimestamp) {
+          month.latestTimestamp = ts;
+          month.topTrack = find.track;
         }
       }
     }
@@ -299,14 +437,20 @@ export const buildMusicPassport = ({
     .map((m) => {
       const topStationName =
         [...m.stationCounts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '';
+      const countryStamps = [...m.countries.values()].sort(
+        (a, b) => b.findCount - a.findCount || a.countryLabel.localeCompare(b.countryLabel, locale)
+      );
       return {
         key: m.key,
         label: formatMonthLabel(m.year, m.monthIndex, locale),
         findCount: m.findCount,
-        countryCount: m.countries.size,
+        countryCount: countryStamps.length,
+        cityCount: m.cities.size,
         topStationName,
         topTrack: m.topTrack,
-        countries: [...m.countries]
+        countries: countryStamps.map((c) => c.countryLabel),
+        countryStamps,
+        routePoints: buildRoutePoints([...m.routeMap.values()])
       };
     });
 
@@ -316,6 +460,8 @@ export const buildMusicPassport = ({
     uniqueCityCount: globalCities.size,
     topStations,
     months,
+    routePoints: buildRoutePoints([...globalRouteMap.values()]),
+    serialCode: buildSerialCode(valid.length, countries[0]?.countryCode ?? null, firstFindAt),
     firstFindAt,
     lastFindAt
   };
@@ -334,29 +480,28 @@ export const formatPassportShareText = (
   }
   const topStation = selectedMonth?.topStationName || passport.topStations[0]?.stationName || '';
   const topTrack = selectedMonth?.topTrack || passport.topStations[0]?.latestTrack || '';
-  const flags = passport.countries.slice(0, 5).map((c) => c.flagEmoji).filter(Boolean).join(' ');
+  // STRICTLY scope flags to the selected month when one is active.
+  const flagsSource = selectedMonth ? selectedMonth.countryStamps : passport.countries;
+  const flags = flagsSource.slice(0, 5).map((c) => c.flagEmoji).filter(Boolean).join(' ');
+
+  const scope = selectedMonth ? ` (${selectedMonth.label})` : '';
+  const finds = selectedMonth ? selectedMonth.findCount : passport.totalFinds;
+  const countries = selectedMonth ? selectedMonth.countryCount : passport.countries.length;
+
+  const findsLabel = formatPassportStatLabel('finds', finds, locale);
+  const countriesLabel = formatPassportStatLabel('countries', countries, locale);
 
   if (isRu) {
-    const scope = selectedMonth ? ` (${selectedMonth.label})` : '';
-    const finds = selectedMonth ? selectedMonth.findCount : passport.totalFinds;
-    const countries = selectedMonth ? selectedMonth.countryCount : passport.countries.length;
-    const plural = (n: number, one: string, few: string, many: string) => {
-      const cat = new Intl.PluralRules('ru').select(n);
-      return `${n} ${cat === 'one' ? one : cat === 'few' ? few : many}`;
-    };
     const parts = [
-      `Мой музыкальный паспорт в RadioAtlas${scope}: ${plural(finds, 'находка', 'находки', 'находок')} · ${plural(countries, 'страна', 'страны', 'стран')}${flags ? ` ${flags}` : ''}`
+      `Мой музыкальный паспорт в RadioAtlas${scope}: ${finds} ${findsLabel} · ${countries} ${countriesLabel}${flags ? ` ${flags}` : ''}`
     ];
     if (topStation) parts.push(`Станция: ${topStation}`);
     if (topTrack) parts.push(`Трек: ${topTrack}`);
     return parts.join('\n');
   }
 
-  const scope = selectedMonth ? ` (${selectedMonth.label})` : '';
-  const finds = selectedMonth ? selectedMonth.findCount : passport.totalFinds;
-  const countries = selectedMonth ? selectedMonth.countryCount : passport.countries.length;
   const parts = [
-    `My RadioAtlas musical passport${scope}: ${finds} finds · ${countries} countries${flags ? ` ${flags}` : ''}`
+    `My RadioAtlas musical passport${scope}: ${finds} ${findsLabel} · ${countries} ${countriesLabel}${flags ? ` ${flags}` : ''}`
   ];
   if (topStation) parts.push(`Top station: ${topStation}`);
   if (topTrack) parts.push(`Track: ${topTrack}`);

@@ -227,3 +227,27 @@ test('two concurrent webhook calls land a single paid flip', async () => {
     'concurrent webhook race must produce exactly one billing_purchase_confirmed event'
   );
 });
+
+test('passport-collector Stars purchase grants cosmetic-pack entitlement idempotently', async () => {
+  const seed = await seedAccount();
+  const purchaseId = await seedPurchase(seed.currentAccountId, 'passport-collector');
+
+  const { response: firstRes, body: first } = await postJson<WebhookSuccessPayload>(
+    '/billing/telegram/webhook',
+    { purchaseId, telegramChargeId: 'collector-1' },
+    { 'X-Internal-Token': internalToken }
+  );
+  assert.equal(firstRes.status, 200);
+  assert.ok(first.profile.entitlements.includes('cosmetic-pack'), 'grants cosmetic-pack');
+
+  const { response: secondRes, body: second } = await postJson<WebhookSuccessPayload>(
+    '/billing/telegram/webhook',
+    { purchaseId, telegramChargeId: 'collector-1' },
+    { 'X-Internal-Token': internalToken }
+  );
+  assert.equal(secondRes.status, 200);
+  assert.equal(
+    second.auditTrail.filter((e) => e.type === 'billing_purchase_confirmed' && e.payload?.purchaseId === purchaseId).length,
+    1
+  );
+});

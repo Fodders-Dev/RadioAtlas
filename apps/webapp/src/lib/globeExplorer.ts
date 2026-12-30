@@ -136,8 +136,8 @@ export const GENRE_COLORS: Record<GenreFamily, string> = {
   talk: '#9aa3ad'
 };
 
-// A point without a recognised tag: neutral paper, not a guessed genre.
-export const NEUTRAL_POINT_COLOR = '#f3e4c8';
+// A point without a recognised tag: warm muted parchment, so dense clusters never clip to white.
+export const NEUTRAL_POINT_COLOR = '#e2be84';
 
 export const pointColor = (genre: GenreFamily | undefined): string => (genre ? GENRE_COLORS[genre] : NEUTRAL_POINT_COLOR);
 

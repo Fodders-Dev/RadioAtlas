@@ -65,7 +65,7 @@ test('Lira opens with a verified 3-evening streak observation and sends listenin
   const insight = chat.locator('[data-lira-insight="genre-country-streak"]');
   await expect(insight).toBeVisible();
   await expect(insight).toContainText('3 вечера подряд');
-  await expect(insight).toContainText('японскую электронику');
+  await expect(insight).toContainText('японских электронных станций');
   await expect(insight).toContainText('Сеуле');
 
   await page.screenshot({ path: '../../output/playwright/lira-review/lira-insight-390.png' });

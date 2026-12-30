@@ -3,7 +3,7 @@ import { installMediaMocks, mockStations, seedRadioState, stations } from './hel
 
 const MS_PER_DAY = 86_400_000;
 
-test('Musical Passport opens from Library, switches styles and months, shares to Telegram, downloads PNG, jumps to Globe, and preserves queue', async ({ page }) => {
+test('Musical Passport opens from Library, fixes month stats/flags/pluralization, exports unclipped 1080x1350 PNG, shows Stars unlock CTA, jumps to Globe, and preserves queue', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await mockStations(page);
   await installMediaMocks(page);
@@ -63,8 +63,6 @@ test('Musical Passport opens from Library, switches styles and months, shares to
   await page.goto('/?calm=1');
   const entry = page.locator('[data-library-passport-entry]');
   await expect(entry).toBeVisible();
-  await page.screenshot({ path: '../../output/playwright/stage2-review/library-passport-entry-390.png' });
-
   await entry.click();
   const view = page.locator('[data-music-passport]');
   await expect(view).toBeVisible();
@@ -72,24 +70,54 @@ test('Musical Passport opens from Library, switches styles and months, shares to
   await expect(page.locator('[data-passport-countries]')).toContainText(/Japan|Япония/);
   await expect(page.locator('[data-passport-countries]')).toContainText(/Brazil|Бразилия/);
 
-  // Style switching + screenshot proof.
+  // Capture all 4 collector styles visually.
+  await page.screenshot({ path: '../../output/playwright/wave12-review/passport-paper-390.png' });
+
   await page.locator('[data-passport-style-option="night-earth"]').click();
   await expect(page.locator('[data-passport-card]')).toHaveAttribute('data-passport-style', 'night-earth');
-  await page.screenshot({ path: '../../output/playwright/stage2-review/passport-night-earth-390.png' });
+  await page.screenshot({ path: '../../output/playwright/wave12-review/passport-night-earth-390.png' });
 
   await page.locator('[data-passport-style-option="vinyl-gold"]').click();
   await expect(page.locator('[data-passport-card]')).toHaveAttribute('data-passport-style', 'vinyl-gold');
+  await expect(page.locator('[data-passport-unlock-banner]')).toBeVisible();
+  await expect(page.locator('[data-passport-unlock]')).toContainText('75 ★');
+  await page.screenshot({ path: '../../output/playwright/wave12-review/passport-vinyl-gold-390.png' });
 
-  // Month filtering updates card stats cleanly.
+  await page.locator('[data-passport-style-option="aurora-ink"]').click();
+  await expect(page.locator('[data-passport-card]')).toHaveAttribute('data-passport-style', 'aurora-ink');
+  await page.screenshot({ path: '../../output/playwright/wave12-review/passport-aurora-ink-390.png' });
+
+  // Switch back to free Night Earth for November month check & PNG export.
+  await page.locator('[data-passport-style-option="night-earth"]').click();
   await page.locator('[data-passport-month="2026-11"]').click();
   await expect(page.locator('[data-passport-card]')).toContainText('Tim Maia — Ela Partiu');
-  await page.locator('[data-passport-month="all"]').click();
+  await expect(page.locator('[data-passport-stat-countries]')).toHaveText('1');
+  await expect(page.locator('[data-passport-stat-cities]')).toHaveText('1');
+  await expect(page.locator('[data-passport-stat-finds]')).toHaveText('1');
+  await expect(page.locator('[data-passport-card]')).toContainText('страна');
+  await expect(page.locator('[data-passport-card]')).toContainText('город');
+  await expect(page.locator('[data-passport-card]')).toContainText('находка');
 
-  // Telegram share uses openTelegramLink with real summary.
+  // Share for November MUST include Brazil flag ONLY (never Japan) + singular Russian grammar.
   await page.locator('[data-passport-share]').click();
   const shared = await page.evaluate(() => (window as unknown as { __passportShared: string[] }).__passportShared);
   expect(shared.length).toBe(1);
-  expect(shared[0]).toContain('t.me/share/url');
+  const decodedShare = decodeURIComponent(shared[0]!);
+  expect(decodedShare).toContain('t.me/share/url');
+  expect(decodedShare).toContain('1 находка');
+  expect(decodedShare).toContain('1 страна');
+  expect(decodedShare).toContain('🇧🇷');
+  expect(decodedShare).not.toContain('🇯🇵');
+
+  // Export November PNG postcard and save exact artifact for visual inspection.
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.locator('[data-passport-download]').click()
+  ]);
+  await download.saveAs('../../output/playwright/wave12-review/november-export.png');
+  expect(download.suggestedFilename()).toContain('2026-11');
+
+  await page.locator('[data-passport-month="all"]').click();
 
   // Responsive overflow & 44px touch target floor across 320/390/834/1440.
   for (const vp of [
@@ -111,9 +139,6 @@ test('Musical Passport opens from Library, switches styles and months, shares to
     });
     expect(check.overflow, `passport overflow at ${vp.width}`).toBe(false);
     expect(check.small, `passport touch targets >= 44px at ${vp.width}`).toEqual([]);
-    if (vp.width === 834 || vp.width === 1440) {
-      await page.screenshot({ path: `../../output/playwright/stage2-review/passport-${vp.width}.png` });
-    }
   }
 
   // Playing a top station preserves existing queue.

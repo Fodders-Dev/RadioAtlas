@@ -106,7 +106,7 @@ export type ProviderKind = 'telegram' | 'google' | 'vk';
 export type LibraryMergeStrategy = 'combine' | 'prefer-current' | 'prefer-incoming';
 export type PremiumStatus = 'free' | 'supporter' | 'premium';
 export type SupporterTier = 'none' | 'supporter' | 'patron';
-export type BillingProvider = 'telegram-stars' | 'manual' | null;
+export type BillingProvider = 'telegram-stars' | 'yookassa' | 'robokassa' | 'manual' | null;
 export type SessionEntitlement =
   | 'cloud-sync'
   | 'collections'
@@ -124,7 +124,8 @@ export type BillingProductId =
   | 'support-big'
   | 'premium-month'
   | 'premium-year'
-  | 'premium-gift';
+  | 'premium-gift'
+  | 'passport-collector';
 
 export type AccountProvider = {
   kind: ProviderKind;
@@ -241,7 +242,7 @@ export type BillingProduct = {
   description: string;
   amount: number;
   currency: 'XTR';
-  kind: 'donation' | 'premium' | 'gift-premium';
+  kind: 'donation' | 'premium' | 'gift-premium' | 'cosmetic';
 };
 
 export type BillingPurchase = {

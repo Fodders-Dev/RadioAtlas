@@ -55,7 +55,7 @@ describe('detectLiraInsight', () => {
     ).toBeNull();
   });
 
-  it('detects 3 consecutive evenings of Japanese electronic finds and suggests Seoul in RU', () => {
+  it('detects 3 consecutive evenings of Japanese electronic stations and suggests Seoul in RU', () => {
     const now = eveningMs(2026, 11, 20, 20);
     const history: TrackHistoryItem[] = [
       { id: '1', stationId: 'jp-1', stationName: jpElectronic.name, track: 'Fishmans - Night Cruising', timestamp: eveningMs(2026, 11, 18, 21) },
@@ -74,13 +74,40 @@ describe('detectLiraInsight', () => {
     expect(insight).not.toBeNull();
     expect(insight?.kind).toBe('genre-country-streak');
     expect(insight?.headline).toContain('3 вечера подряд');
-    expect(insight?.headline).toContain('японскую электронику');
+    expect(insight?.headline).toContain('треки с японских электронных станций');
     expect(insight?.headline).toContain('Сеуле');
     expect(insight?.actionLabel).toBe('Послушать Сеул');
     expect(insight?.actionQuery).toContain('электронику');
     expect(insight?.actionQuery).toContain('Сеул');
     expect(insight?.apiSummary).toContain('3 вечера подряд');
     expect(insight?.neighborCountryCode).toBe('KR');
+  });
+
+  it('never counts two saves 10 minutes apart across midnight (23:55 and 00:05) as two evenings in a row', () => {
+    const t1 = new Date(2026, 11, 19, 23, 55, 0).getTime();
+    const t2 = new Date(2026, 11, 20, 0, 5, 0).getTime();
+    const history: TrackHistoryItem[] = [
+      { id: 'm1', stationId: 'jp-1', stationName: jpElectronic.name, track: 'Track 1', timestamp: t1 },
+      { id: 'm2', stationId: 'jp-1', stationName: jpElectronic.name, track: 'Track 2', timestamp: t2 }
+    ];
+
+    expect(
+      detectLiraInsight({ trackHistory: history, knownStations: [jpElectronic], catalogPool: [krStation], now: t2 + 60_000, locale: 'ru' })
+    ).toBeNull();
+  });
+
+  it('counts two genuine consecutive evenings (~23.5h apart) as 2 evenings in a row', () => {
+    const t1 = new Date(2026, 11, 19, 21, 0, 0).getTime();
+    const t2 = new Date(2026, 11, 20, 20, 30, 0).getTime();
+    const history: TrackHistoryItem[] = [
+      { id: 'e1', stationId: 'jp-1', stationName: jpElectronic.name, track: 'Track 1', timestamp: t1 },
+      { id: 'e2', stationId: 'jp-1', stationName: jpElectronic.name, track: 'Track 2', timestamp: t2 }
+    ];
+
+    const insight = detectLiraInsight({ trackHistory: history, knownStations: [jpElectronic], catalogPool: [krStation], now: t2 + 60_000, locale: 'ru' });
+    expect(insight?.kind).toBe('genre-country-streak');
+    expect(insight?.headline).toContain('2 вечера подряд');
+    expect(insight?.headline).toContain('японских электронных станций');
   });
 
   it('supports English locale for the same 3-evening Japanese electronic streak', () => {
@@ -100,7 +127,7 @@ describe('detectLiraInsight', () => {
     });
 
     expect(insight?.kind).toBe('genre-country-streak');
-    expect(insight?.headline).toContain('Japanese electronic music 3 evenings in a row');
+    expect(insight?.headline).toContain('tracks from Japanese electronic stations 3 evenings in a row');
     expect(insight?.headline).toContain('Seoul');
     expect(insight?.actionLabel).toBe('Listen to Seoul');
   });

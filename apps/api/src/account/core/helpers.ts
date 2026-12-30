@@ -86,6 +86,14 @@ export const BILLING_PRODUCTS: BillingProduct[] = [
     amount: 300,
     currency: 'XTR',
     kind: 'gift-premium'
+  },
+  {
+    id: 'passport-collector',
+    title: 'RadioAtlas Collector Passport',
+    description: 'Unlock collector passport styles (Vinyl & Gold, Aurora Wave) and high-res Telegram postcards.',
+    amount: 75,
+    currency: 'XTR',
+    kind: 'cosmetic'
   }
 ];
 
