@@ -7,6 +7,7 @@ import { exactStationGenreLabel } from '../lib/homeTrio';
 import { stationGenreFamily } from '../lib/stationGenre';
 import { StationArtwork } from '../components/StationArtwork';
 import { resolveStationStory, type StationStory } from '../lib/stationStory';
+import { prewarmStation } from '../lib/streamPrewarm';
 import { useDockSwipe } from '../lib/useDockSwipe';
 import './calm-discovery-stage.css';
 
@@ -462,7 +463,15 @@ export function CalmDiscoveryStage({
               </div>
             ) : canOfferSlowNext ? (
               <div className="calm-stage-slow-next">
-                <button type="button" onClick={moveNext}>
+                <button
+                  type="button"
+                  data-stage-slow-next
+                  data-dock-swipe-ignore
+                  aria-label={`${nextLabel}: ${normalizeStationName(nextStations[0].name)}`}
+                  onPointerDown={() => prewarmStation(nextStations[0], { activePlayback: true })}
+                  onFocus={() => prewarmStation(nextStations[0], { activePlayback: true })}
+                  onClick={moveNext}
+                >
                   {t(status === 'error' ? 'journal.stageFailedNext' : 'journal.stageSlowNext')}
                 </button>
               </div>

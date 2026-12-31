@@ -1,10 +1,10 @@
 /* Crisp architectural station monogram tiles (Braun / Teenage Engineering /
    Nocturne Vinyl mix). No pastel washes, no curved semicircle motifs. */
-.station-artwork.station-artwork-editorial[data-has-image='false'],
-.station-artwork.station-artwork-editorial[data-image-loaded='false'] {
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
+.station-artwork.station-artwork-editorial:not(.home-station-logo)[data-has-image='false'],
+.station-artwork.station-artwork-editorial:not(.home-station-logo)[data-image-loaded='false'] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   border: 0;
   border-radius: 6px;
   background: var(--station-artwork-paper);
