@@ -1,78 +1,42 @@
-/* Station identity cards are quiet, printed-label marks. The variables belong
-   only to StationArtwork; collections and regions keep their own palette.
-   Until an external image actually finishes loading (`data-image-loaded="true"`),
-   keep the printed editorial monogram visible underneath — never a blank grey square. */
+/* Crisp architectural station monogram tiles (Braun / Teenage Engineering /
+   Nocturne Vinyl mix). No pastel washes, no curved semicircle motifs. */
 .station-artwork.station-artwork-editorial[data-has-image='false'],
 .station-artwork.station-artwork-editorial[data-image-loaded='false'] {
-  border: 1px solid color-mix(in srgb, var(--station-artwork-ink) 16%, transparent);
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  border: 0;
+  border-radius: 6px;
   background: var(--station-artwork-paper);
   box-shadow: none;
 }
 
 .station-artwork.station-artwork-editorial[data-has-image='false']::before,
-.station-artwork.station-artwork-editorial[data-image-loaded='false']::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: none;
-  opacity: 0.56;
-  transform: none;
-  pointer-events: none;
-}
-
-.station-artwork.station-artwork-editorial[data-has-image='false'][data-artwork-pattern='editorial-0']::before,
-.station-artwork.station-artwork-editorial[data-image-loaded='false'][data-artwork-pattern='editorial-0']::before {
-  inset: auto -18% 17% auto;
-  width: 67%;
-  aspect-ratio: 1;
-  border: 1px solid color-mix(in srgb, var(--station-artwork-motif) 72%, transparent);
-  border-radius: 50%;
-}
-
-.station-artwork.station-artwork-editorial[data-has-image='false'][data-artwork-pattern='editorial-1']::before,
-.station-artwork.station-artwork-editorial[data-image-loaded='false'][data-artwork-pattern='editorial-1']::before {
-  inset: auto -21% 15% auto;
-  width: 76%;
-  aspect-ratio: 1;
-  border: 1px solid color-mix(in srgb, var(--station-artwork-motif) 72%, transparent);
-  border-radius: 50%;
-  box-shadow: 0 0 0 5px color-mix(in srgb, var(--station-artwork-motif) 12%, transparent);
-}
-
-.station-artwork.station-artwork-editorial[data-has-image='false'][data-artwork-pattern='editorial-2']::before,
-.station-artwork.station-artwork-editorial[data-image-loaded='false'][data-artwork-pattern='editorial-2']::before {
-  inset: auto 13% 17% auto;
-  width: 1px;
-  height: 55%;
-  background: var(--station-artwork-motif);
-  transform: rotate(28deg);
-  transform-origin: bottom;
-}
-
+.station-artwork.station-artwork-editorial[data-image-loaded='false']::before,
 .station-artwork.station-artwork-editorial[data-has-image='false']::after,
 .station-artwork.station-artwork-editorial[data-image-loaded='false']::after {
-  content: '';
-  position: absolute;
-  z-index: 1;
-  right: 13%;
-  bottom: 19%;
-  width: 26%;
-  height: 1px;
-  background: color-mix(in srgb, var(--station-artwork-motif) 74%, transparent);
-  pointer-events: none;
+  content: none;
+  display: none;
 }
 
 .station-artwork.station-artwork-editorial[data-has-image='false'] span,
 .station-artwork.station-artwork-editorial[data-image-loaded='false'] span {
+  position: static !important;
   z-index: 2;
-  display: block;
-  padding: 7px;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 100%;
+  height: 100%;
+  margin: 0 !important;
+  padding: 0 !important;
   color: var(--station-artwork-ink);
-  font-family: Georgia, 'Times New Roman', serif;
-  font-size: 16px;
-  font-weight: 600;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: 14px;
+  font-weight: 800;
   line-height: 1;
-  letter-spacing: -0.035em;
+  letter-spacing: -0.04em;
+  text-align: center;
   text-shadow: none;
 }
 
@@ -80,35 +44,35 @@
 .station-artwork.station-artwork-editorial.station-artwork-sm[data-image-loaded='false'] span,
 .station-artwork.station-artwork-editorial.station-artwork-dock[data-has-image='false'] span,
 .station-artwork.station-artwork-editorial.station-artwork-dock[data-image-loaded='false'] span {
-  padding: 6px;
-  font-size: 14px;
+  padding: 0;
+  font-size: 12px;
 }
 
 .station-artwork.station-artwork-editorial.station-artwork-card[data-has-image='false'] span,
 .station-artwork.station-artwork-editorial.station-artwork-card[data-image-loaded='false'] span {
-  font-size: 19px;
+  font-size: 22px;
 }
 
 .station-artwork.station-artwork-editorial.station-artwork-md[data-has-image='false'] span,
 .station-artwork.station-artwork-editorial.station-artwork-md[data-image-loaded='false'] span {
-  font-size: 16px;
+  font-size: 15px;
 }
 
 .station-artwork.station-artwork-editorial[data-has-image='true'][data-image-loaded='true'] {
-  border: 1px solid rgba(48, 43, 36, 0.14);
-  background: color-mix(in srgb, var(--station-artwork-paper, #e8e0d2) 32%, #faf6ee);
+  border: 1px solid rgba(21, 21, 19, 0.12);
+  border-radius: 6px;
+  background: var(--station-artwork-paper, #1b1d20);
   box-shadow: none;
 }
 
 .station-artwork.station-artwork-editorial[data-has-image='true'] img {
   position: absolute;
   inset: 0;
-  z-index: 3;
-  box-sizing: border-box;
-  padding: 8%;
-  object-fit: contain;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
   opacity: 0;
-  transition: opacity 150ms ease;
+  transition: opacity 160ms ease;
 }
 
 .station-artwork.station-artwork-editorial[data-has-image='true'][data-image-loaded='true'] img {

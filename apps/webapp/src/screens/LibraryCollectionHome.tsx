@@ -217,9 +217,9 @@ export const LibraryCollectionHome = (props: Props) => {
         </div> : null}
         {completelyEmpty ? (
           <nav className="library-empty-links" aria-label={labels.title}>
-            <button type="button" onClick={() => onBrowse('favorites')}>{labels.favorites}</button>
-            <button type="button" onClick={() => onBrowse('recent')}>{labels.recent}</button>
-            <button type="button" onClick={() => onBrowse('queue')}>{labels.queue}</button>
+            <button type="button" className="library-preview-favorites" onClick={() => onBrowse('favorites')}>{labels.favorites}</button>
+            <button type="button" className="library-preview-recent" onClick={() => onBrowse('recent')}>{labels.recent}</button>
+            <button type="button" className="library-preview-queue" onClick={() => onBrowse('queue')}>{labels.queue}</button>
           </nav>
         ) : (
         <div className="library-preview-support-row">
@@ -235,7 +235,6 @@ export const LibraryCollectionHome = (props: Props) => {
           {!recentFind && collections.length ? <button className="library-preview-find" type="button" onClick={() => onBrowse('tracks')}>
             <span className="library-preview-overline">{labels.finds}</span><strong>{labels.open} →</strong>
           </button> : null}
-          {!recentFind && !collections.length && !createOpen ? <button className="library-preview-create" type="button" onClick={onCreate}>＋ {labels.create}</button> : null}
         </div>
         )}
         {collections.length || recentFind ? <button className="library-preview-create" type="button" onClick={onCreate}>＋ {labels.create}</button> : null}

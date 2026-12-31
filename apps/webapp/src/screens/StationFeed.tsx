@@ -1322,18 +1322,17 @@ export const StationFeed = () => {
   }, [saveFeedBrowseVisit]);
   const activeChip = chips.find((chip) => chip.id === feedFilter);
   const activeChipLabel = activeChip?.label ?? '';
-  const queueSourceLabel = queueMode && personalQueue
-    ? personalQueue.sourceLabel || t('radio.queueDefault')
-    : t('feed.sourceLabel');
   const queueTotal = queueMode && personalQueue ? personalQueue.items.length : visibleFeedStations.length;
   const queuePos = queueTotal ? visibleIndex + 1 : 0;
   const queueTab = queueMode && personalQueue
-    ? `${queueSourceLabel} · ${queuePos} / ${queueTotal}`
+    ? t('journal.queueTab', { label: personalQueue.sourceLabel || t('journal.queueContext'), index: String(queuePos), total: String(queueTotal) })
     : personalQueue ? t('journal.discoverTab') : t('journal.feedLabel');
-  const queueButtonLabel = `${queueSourceLabel} · ${queuePos} / ${queueTotal}`;
+  const queueButtonLabel = queueMode && personalQueue
+    ? t('journal.queueTab', { label: t('playlist.title'), index: String(queuePos), total: String(queueTotal) })
+    : t('journal.queueTab', { label: t('journal.discoverTab'), index: String(queuePos), total: String(queueTotal) });
   const queueButtonSource = queueMode && personalQueue
-    ? t('playlist.title')
-    : '';
+    ? personalQueue.sourceLabel || t('radio.queueDefault')
+    : t('journal.queueDiscoverySource');
   const contextChips = personalQueue
     ? [{ id: 'queue', label: `${t('journal.queueContext')} · ${personalQueue.items.length}` }, ...chips]
     : chips;

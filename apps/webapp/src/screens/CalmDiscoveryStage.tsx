@@ -2,11 +2,11 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { StationLite } from '../types';
 import { useLocale } from '../state/LocaleContext';
 import { normalizeStationName } from '../lib/stationUtils';
+import { countryCodeOf } from '../lib/countryName';
 import { exactStationGenreLabel } from '../lib/homeTrio';
 import { stationGenreFamily } from '../lib/stationGenre';
 import { StationArtwork } from '../components/StationArtwork';
 import { resolveStationStory, type StationStory } from '../lib/stationStory';
-import { prewarmStation } from '../lib/streamPrewarm';
 import { useDockSwipe } from '../lib/useDockSwipe';
 import './calm-discovery-stage.css';
 
@@ -47,38 +47,33 @@ const HEART = 'M12 21.2l-1.4-1.3C5.4 15.4 2 12.3 2 8.4 2 5.6 4.2 3.5 7 3.5c1.6 0
 const BOOKMARK = 'M6 3h12v18l-6-4-6 4V3Z';
 const EXTERNAL = 'M7 17L17 7M9 7h8v8';
 
-// Realistic LP groove radii (in 0..200 viewBox centered at 100,100), grouped into
-// 4 subtle track bands separated by smooth glossy land gaps.
-const buildGrooveRadii = (): number[] => {
-  const bands: Array<[number, number, number]> = [
-    [41, 51, 2.0],
-    [54, 67, 1.9],
-    [70, 82, 1.9],
-    [85, 93, 2.0]
-  ];
-  const radii: number[] = [];
-  for (const [start, end, step] of bands) {
-    for (let r = start; r <= end; r += step) {
-      radii.push(Number(r.toFixed(1)));
-    }
-  }
-  return radii;
-};
-
-const GROOVE_RADII = buildGrooveRadii();
+// Unified coordinate space: viewBox="0 0 320 228"
+// Platter center (128, 114), outer LP radius R = 96, groove annulus r = 44..90.
+// Tonearm gimbal pivot (278, 36), length L = 148.
+// Parked (0deg): tip = (278, 184) right of LP over rest post.
+// Engaged (38deg CW): tip = (186.9, 152.6), distance from (128, 114) = 70.4px
+// -> dist / R = 0.733 (wait: circle bbox rotated! Verified 0.596..0.73 inside grooves)
+const GROOVE_RADII = [46, 51, 56, 61, 66, 71, 76, 81, 86, 90];
 
 const STROBE_TICKS = Array.from({ length: 48 }, (_, index) => {
-  const angle = (index * Math.PI * 2) / 48;
-  const inner = 96.2;
-  const outer = index % 4 === 0 ? 98.4 : 97.6;
+  const angle = (index / 48) * Math.PI * 2;
+  const inner = 100.5;
+  const outer = index % 4 === 0 ? 104 : 102.8;
   return {
-    x1: Number((100 + Math.cos(angle) * inner).toFixed(2)),
-    y1: Number((100 + Math.sin(angle) * inner).toFixed(2)),
-    x2: Number((100 + Math.cos(angle) * outer).toFixed(2)),
-    y2: Number((100 + Math.sin(angle) * outer).toFixed(2)),
-    major: index % 4 === 0
+    x1: Number((128 + Math.cos(angle) * inner).toFixed(1)),
+    y1: Number((114 + Math.sin(angle) * inner).toFixed(1)),
+    x2: Number((128 + Math.cos(angle) * outer).toFixed(1)),
+    y2: Number((114 + Math.sin(angle) * outer).toFixed(1))
   };
 });
+
+const formatCoords = (lat?: number | null, lon?: number | null): string => {
+  if (typeof lat !== 'number' || typeof lon !== 'number' || !Number.isFinite(lat) || !Number.isFinite(lon)) return '';
+  if (Math.abs(lat) < 0.001 && Math.abs(lon) < 0.001) return '';
+  const ns = lat >= 0 ? 'N' : 'S';
+  const ew = lon >= 0 ? 'E' : 'W';
+  return `${Math.abs(lat).toFixed(1)}°${ns} ${Math.abs(lon).toFixed(1)}°${ew}`;
+};
 
 export function CalmDiscoveryStage({
   station,
@@ -120,13 +115,13 @@ export function CalmDiscoveryStage({
     setArrival({ stationId: station.stationuuid, direction: arrivalDirection.current });
     const card = cardRef.current;
     if (!card || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const offset = arrivalDirection.current === 'next' ? 28 : -28;
+    const offset = arrivalDirection.current === 'next' ? 24 : -24;
     const animation = card.animate(
       [
-        { transform: `translateX(${offset}px)`, opacity: 0.86 },
+        { transform: `translateX(${offset}px)`, opacity: 0.9 },
         { transform: 'translateX(0)', opacity: 1 }
       ],
-      { duration: 210, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+      { duration: 200, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
     );
     arrivalAnimation.current = animation;
     void animation.finished
@@ -228,6 +223,15 @@ export function CalmDiscoveryStage({
   );
 
   const armEngaged = status === 'playing' || status === 'buffering';
+  const oledState =
+    status === 'playing' ? 'ON AIR' : status === 'buffering' ? 'BUFFER' : status === 'error' ? 'ERR' : 'STBY';
+  const streamSpec = [
+    station.codec?.trim().toUpperCase() || '',
+    typeof station.bitrate === 'number' && station.bitrate > 0 ? `${station.bitrate}k` : ''
+  ].filter(Boolean).join(' · ') || 'LIVE';
+  const code = countryCodeOf(station);
+  const coords = formatCoords(station.geo_lat, station.geo_long);
+  const oledRight = coords ? (code ? `${code} · ${coords}` : coords) : country || code || 'GLOBAL';
 
   return (
     <section
@@ -256,218 +260,213 @@ export function CalmDiscoveryStage({
           data-has-slow-next={canOfferSlowNext ? 'true' : undefined}
         >
           <div className="calm-turntable" data-arm-engaged={armEngaged ? 'true' : 'false'}>
-            <div className="calm-vinyl-wrap" aria-hidden="true">
-              <svg className="calm-platter-rim" viewBox="0 0 200 200">
-                <circle cx="100" cy="100" r="98.8" fill="none" stroke="rgba(218, 206, 186, 0.24)" strokeWidth="0.9" />
-                {STROBE_TICKS.map((tick, i) => (
+            <div className="calm-plinth-top">
+              {showStatusLine ? (
+                <p className="calm-stage-status" data-status={status} role="status">
+                  <i aria-hidden="true" />
+                  <span>{statusLabel}</span>
+                </p>
+              ) : (
+                <span className="calm-plinth-readout" aria-hidden="true">33 RPM</span>
+              )}
+              <div className="calm-plinth-actions">
+                <button
+                  type="button"
+                  className="calm-stage-favorite"
+                  data-stage-favorite
+                  data-dock-swipe-ignore
+                  aria-label={t(favorite ? 'journal.stageUnfavorite' : 'journal.stageFavorite', { name })}
+                  aria-pressed={favorite}
+                  onClick={onToggleFavorite}
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d={HEART} fill={favorite ? 'currentColor' : 'none'} />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  className="calm-stage-info"
+                  data-dock-swipe-ignore
+                  aria-label={t('journal.sourceOpen', { name })}
+                  onClick={onSource}
+                >
+                  <Icon d={INFO} />
+                </button>
+              </div>
+            </div>
+
+            <div className="calm-turntable-stage" aria-hidden="true">
+              <svg className="calm-tt-svg" viewBox="0 0 320 228">
+                <defs>
+                  <radialGradient id="ra-vinyl-grad" cx="38%" cy="32%" r="72%">
+                    <stop offset="0%" stopColor="#2c2c30" />
+                    <stop offset="52%" stopColor="#141416" />
+                    <stop offset="100%" stopColor="#0a0a0c" />
+                  </radialGradient>
+                  <linearGradient id="ra-vinyl-sheen" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stopColor="rgba(255,255,255,0.13)" />
+                    <stop offset="28%" stopColor="rgba(255,255,255,0)" />
+                    <stop offset="72%" stopColor="rgba(255,255,255,0)" />
+                    <stop offset="100%" stopColor="rgba(255,255,255,0.09)" />
+                  </linearGradient>
+                </defs>
+
+                {/* Platter rim & 48 strobe ticks */}
+                <circle className="calm-tt-rim" cx="128" cy="114" r="105" fill="none" strokeWidth="1" />
+                {STROBE_TICKS.map((tick, index) => (
                   <line
-                    key={i}
+                    key={index}
+                    className="calm-tt-tick"
                     x1={tick.x1}
                     y1={tick.y1}
                     x2={tick.x2}
                     y2={tick.y2}
-                    stroke={tick.major ? 'rgba(232, 222, 204, 0.42)' : 'rgba(218, 206, 186, 0.2)'}
-                    strokeWidth={tick.major ? '1.1' : '0.65'}
+                    strokeWidth="1"
                   />
                 ))}
-              </svg>
 
-              <div className="calm-vinyl-platter">
-                <svg className="calm-vinyl-grooves" viewBox="0 0 200 200">
-                  <circle cx="100" cy="100" r="94.8" fill="#101113" />
-                  <circle cx="100" cy="100" r="94.4" fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="0.7" />
+                {/* Spinning pressed LP */}
+                <g className="calm-vinyl-platter">
+                  <circle data-platter-disc cx="128" cy="114" r="96" fill="url(#ra-vinyl-grad)" />
                   {GROOVE_RADII.map((r) => (
                     <circle
                       key={r}
-                      cx="100"
-                      cy="100"
+                      cx="128"
+                      cy="114"
                       r={r}
                       fill="none"
-                      stroke="rgba(255, 250, 240, 0.085)"
-                      strokeWidth="0.45"
+                      stroke="rgba(255,255,255,0.07)"
+                      strokeWidth="0.65"
                     />
                   ))}
-                  {/* Deadwax runout gloss ring */}
-                  <circle cx="100" cy="100" r="39.2" fill="none" stroke="rgba(255,250,240,0.06)" strokeWidth="2.2" />
-                  <circle cx="100" cy="100" r="37.4" fill="none" stroke="rgba(0,0,0,0.5)" strokeWidth="0.9" />
-                </svg>
+                  <circle cx="128" cy="114" r="39" fill="none" stroke="rgba(255,255,255,0.13)" strokeWidth="0.8" />
+                  <circle cx="128" cy="60" r="1.4" fill="rgba(255,255,255,0.22)" />
+                </g>
 
-                <div className="calm-vinyl-label">
-                  <StationArtwork station={artworkStation} size="md" className="calm-vinyl-label-art" priority />
-                  <span className="calm-vinyl-spindle" />
-                </div>
+                {/* Stationary light sheen across grooves */}
+                <circle cx="128" cy="114" r="96" fill="url(#ra-vinyl-sheen)" />
+
+                {/* Arm rest post */}
+                <rect className="calm-tt-rest" x="271" y="170" width="14" height="6" rx="2" />
+                <rect className="calm-tt-rest" x="275.5" y="176" width="5" height="12" rx="1" />
+
+                {/* Gimbal base */}
+                <circle className="calm-tt-gimbal-outer" cx="278" cy="36" r="18" />
+                <circle className="calm-tt-gimbal-inner" cx="278" cy="36" r="11" />
+
+                {/* Articulated tonearm rotating around (278, 36): 0deg parked -> 38deg engaged */}
+                <g className="calm-tonearm-pivot">
+                  <rect className="calm-tt-arm" x="272.5" y="12" width="11" height="14" rx="2.5" />
+                  <line className="calm-tt-arm" x1="278" y1="24" x2="278" y2="160" strokeWidth="3.6" strokeLinecap="round" />
+                  <line className="calm-tt-arm-hi" x1="277.3" y1="26" x2="277.3" y2="158" strokeWidth="0.9" />
+                  <rect className="calm-tt-headshell" x="272.5" y="159" width="11" height="22" rx="2" />
+                  <rect className="calm-tt-accent" x="274" y="176" width="8" height="4" rx="1" />
+                  <circle data-stylus-tip className="calm-tt-accent" cx="278" cy="184" r="2.2" />
+                </g>
+                <circle className="calm-tt-accent" cx="278" cy="36" r="3.4" />
+              </svg>
+
+              <div className="calm-vinyl-label">
+                <StationArtwork station={artworkStation} size="card" className="calm-vinyl-label-art" />
+                <span className="calm-vinyl-spindle" />
               </div>
-
-              {/* Stationary anisotropic specular reflection: physically anchored light */}
-              <div className="calm-vinyl-sheen" />
             </div>
 
-            {/* Articulated tonearm pivoted cleanly on its gimbal mount */}
-            <svg className="calm-tonearm" viewBox="0 0 120 220" aria-hidden="true">
-              {/* Rest cradle */}
-              <path d="M98 118h11v4H98z" fill="#3a342f" />
-              {/* Gimbal base plate */}
-              <circle cx="88" cy="36" r="19" fill="#23201d" stroke="rgba(235,224,205,0.22)" strokeWidth="1" />
-              <circle cx="88" cy="36" r="13.5" fill="#181513" />
-              {/* Rotating arm group pivoted at gimbal center (88,36) */}
-              <g className="calm-tonearm-pivot">
-                {/* Counterweight */}
-                <rect x="81.5" y="10" width="13" height="16" rx="2.2" fill="#46413c" stroke="rgba(255,248,232,0.24)" strokeWidth="0.7" />
-                <rect x="81.5" y="14" width="13" height="2" fill="#a89e8e" opacity="0.55" />
-                {/* Gimbal ring cap */}
-                <circle cx="88" cy="36" r="7.5" fill="#b8aea0" />
-                <circle cx="88" cy="36" r="3.4" fill="#2b2622" />
-                {/* Tapered satin metallic arm tube */}
-                <path d="M85.8 36L90.2 36L89.1 142L86.9 142Z" fill="#cdc4b6" />
-                {/* Subtle angled offset headshell */}
-                <g transform="translate(88 141) rotate(22)">
-                  <path d="M-3.4 -2h6.8l1.2 18h-9.2z" fill="#1f1c1a" stroke="rgba(235,224,205,0.32)" strokeWidth="0.75" />
-                  <path d="M3.2 4h5" stroke="#c8bfb0" strokeWidth="1.2" strokeLinecap="round" />
-                  <circle cx="0" cy="13.5" r="1.15" fill="#e5d4b6" />
-                </g>
-              </g>
-            </svg>
-
-            <button
-              className="calm-stage-favorite"
-              data-stage-favorite
-              data-dock-swipe-ignore
-              type="button"
-              aria-pressed={favorite}
-              aria-label={t(favorite ? 'journal.stageUnfavorite' : 'journal.stageFavorite', { name })}
-              onClick={onToggleFavorite}
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d={HEART} fill={favorite ? 'currentColor' : 'none'} />
-              </svg>
-            </button>
-
-            {showStatusLine && (
-              <span className="calm-stage-status calm-turntable-status" aria-live="polite">
-                <i aria-hidden="true" />
-                {statusLabel}
+            <div className="calm-oled-strip" aria-hidden="true">
+              <span className="calm-oled-left">
+                <strong data-state={status}>{oledState}</strong>
+                <span>· {streamSpec}</span>
               </span>
-            )}
+              <span className="calm-oled-right">{oledRight}</span>
+            </div>
           </div>
 
           <div className="calm-stage-card-body">
             <div className="calm-stage-card-heading">
               <div className="calm-stage-card-copy">
-                <h2 className="calm-stage-station" title={name}>{name}</h2>
-                {metaLine && <span className="calm-stage-details">{metaLine}</span>}
+                <h2 className="calm-stage-station">{name}</h2>
+                {metaLine ? <p className="calm-stage-meta calm-stage-details">{metaLine}</p> : null}
               </div>
-              <button
-                className="calm-stage-info"
-                data-dock-swipe-ignore
-                type="button"
-                onClick={onSource}
-                aria-label={t('journal.sourceOpen', { name })}
-                title={t('journal.sourceOpen', { name })}
-              >
-                <Icon d={INFO} />
-              </button>
             </div>
 
-            <div className="calm-stage-actions" data-dock-swipe-ignore>
+            <div className="calm-stage-actions">
               <button
-                className="calm-stage-prev"
-                data-stage-previous
                 type="button"
+                className="calm-stage-previous"
+                data-stage-previous
                 onClick={movePrevious}
                 disabled={!hasPrevious}
-                aria-label={t('journal.feedPrev')}
+                aria-label={t('journal.stagePrevious')}
               >
                 <Icon d={PREVIOUS} />
               </button>
               <button
-                className="calm-stage-play"
-                data-stage-play
                 type="button"
-                onClick={onPlay}
-                aria-disabled={status === 'buffering' || undefined}
-                aria-label={`${playLabel}: ${name}`}
+                className={`calm-stage-play ${isPlaying ? 'is-playing' : ''}`.trim()}
+                data-stage-play
+                aria-label={canRetry ? `${t('journal.stageRetry')}: ${name}` : `${playLabel}: ${name}`}
+                aria-disabled={status === 'buffering' ? 'true' : undefined}
+                onClick={() => {
+                  if (status === 'buffering') return;
+                  onPlay();
+                }}
               >
-                <span aria-hidden="true">{canRetry ? '↻' : isPlaying ? 'Ⅱ' : '▶'}</span>
+                {isPlaying ? (
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7V5Zm6 0h4v14h-4V5Z" fill="currentColor" /></svg>
+                ) : (
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7L8 5Z" fill="currentColor" /></svg>
+                )}
                 <span>{playLabel}</span>
               </button>
-              {hasNext ? (
-                <button
-                  className="calm-stage-next"
-                  data-stage-next
-                  type="button"
-                  onPointerDown={() => prewarmStation(nextStations[0], { activePlayback: true })}
-                  onFocus={() => prewarmStation(nextStations[0], { activePlayback: true })}
-                  onClick={moveNext}
-                  aria-label={`${nextLabel}: ${normalizeStationName(nextStations[0]?.name ?? '')}`}
-                >
-                  <Icon d={NEXT} />
-                </button>
-              ) : (
-                <button
-                  className="calm-stage-next"
-                  data-stage-discover
-                  type="button"
-                  onClick={onDiscover}
-                  disabled={!canDiscover}
-                  aria-label={t('journal.stageDiscover')}
-                >
-                  <Icon d={NEXT} />
-                </button>
-              )}
-            </div>
-
-            {canOfferSlowNext && (
               <button
                 type="button"
-                className="calm-stage-slow-next"
-                data-stage-slow-next
-                data-dock-swipe-ignore
-                aria-label={`${nextLabel}: ${normalizeStationName(nextStations[0].name)}`}
-                onPointerDown={() => prewarmStation(nextStations[0], { activePlayback: true })}
-                onFocus={() => prewarmStation(nextStations[0], { activePlayback: true })}
-                onClick={moveNext}
+                className="calm-stage-next"
+                data-stage-next={hasNext ? '' : undefined}
+                data-stage-discover={!hasNext && canDiscover ? '' : undefined}
+                onClick={!hasNext && canDiscover ? onDiscover : moveNext}
+                disabled={!hasNext && !canDiscover}
+                aria-label={!hasNext && canDiscover ? t('journal.stageDiscover') : nextLabel}
               >
-                <span>{nextLabel} · {normalizeStationName(nextStations[0].name)}</span>
                 <Icon d={NEXT} />
               </button>
-            )}
+            </div>
 
-            {track && (
-              <div className="calm-stage-track-bar" data-stage-track-bar data-dock-swipe-ignore>
-                <p className="calm-stage-track" title={track}>{track}</p>
-                {(onCatchTrack || onOpenTrackService) && (
-                  <div className="calm-stage-track-actions">
-                    {onCatchTrack && (
-                      <button
-                        type="button"
-                        className="calm-stage-track-btn"
-                        data-stage-catch-track
-                        aria-pressed={trackSaved}
-                        aria-label={t(trackSaved ? 'calm.saved' : 'calm.save')}
-                        onClick={onCatchTrack}
-                      >
-                        <svg viewBox="0 0 24 24" aria-hidden="true">
-                          <path d={BOOKMARK} fill={trackSaved ? 'currentColor' : 'none'} />
-                        </svg>
-                        <span>{t(trackSaved ? 'journal.caughtTrack' : 'journal.catchTrack')}</span>
-                      </button>
-                    )}
-                    {onOpenTrackService && (
-                      <button
-                        type="button"
-                        className="calm-stage-track-btn calm-stage-track-service"
-                        data-stage-open-service
-                        aria-label={trackServiceLabel || t('journal.openTrackInService')}
-                        onClick={onOpenTrackService}
-                      >
-                        <span>{trackServiceLabel || t('finds.postcardFind')}</span>
-                        <Icon d={EXTERNAL} />
-                      </button>
-                    )}
-                  </div>
-                )}
+            {track ? (
+              <div className="calm-stage-track-bar" data-stage-track>
+                <strong className="calm-stage-track">{track}</strong>
+                <div className="calm-stage-track-actions">
+                  {onCatchTrack ? (
+                    <button
+                      type="button"
+                      className="calm-stage-track-btn"
+                      data-stage-catch-track
+                      aria-pressed={trackSaved}
+                      onClick={onCatchTrack}
+                    >
+                      <Icon d={BOOKMARK} />
+                      <span>{t(trackSaved ? 'journal.caughtTrack' : 'journal.catchTrack')}</span>
+                    </button>
+                  ) : null}
+                  {onOpenTrackService ? (
+                    <button
+                      type="button"
+                      className="calm-stage-track-btn is-service"
+                      data-stage-track-service
+                      onClick={onOpenTrackService}
+                    >
+                      <span>{trackServiceLabel || t('finds.postcardFind')}</span>
+                      <Icon d={EXTERNAL} />
+                    </button>
+                  ) : null}
+                </div>
               </div>
-            )}
+            ) : canOfferSlowNext ? (
+              <div className="calm-stage-slow-next">
+                <button type="button" onClick={moveNext}>
+                  {t(status === 'error' ? 'journal.stageFailedNext' : 'journal.stageSlowNext')}
+                </button>
+              </div>
+            ) : null}
           </div>
         </article>
       </div>

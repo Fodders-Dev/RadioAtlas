@@ -1148,6 +1148,8 @@ export const Home = () => {
       stations={rawLeadStations.length ? rawLeadStations : (leadRail?.stations || [])}
       discoveryStations={curatedDiscovery.length ? curatedDiscovery : rawDiscovery}
       moodRails={summary?.moodRails || []}
+      topVoted={summary?.topVoted || []}
+      aroundTheWorld={summary?.aroundTheWorld || null}
       onPlay={handlePlayStation} onSearch={openSearch} /></Suspense>;
   }
 

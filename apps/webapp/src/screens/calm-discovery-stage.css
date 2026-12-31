@@ -1,24 +1,56 @@
-/* Analog Vinyl Receiver — Braun / Technics inspired tactile turntable plinth
-   paired with a quiet, theme-aware deck body. Zero diagonal stripe fills, zero
-   fake engravings, zero duplicate floating logos. */
+/* Unified Braun Studio / Field Instrument OLED / Nocturne Vinyl Receiver.
+   Platter and tonearm share ONE viewBox="0 0 320 228" coordinate system so the
+   stylus lands mathematically on the vinyl grooves at every screen width. */
 
 .calm-discovery-stage {
-  --stage-surface: var(--calm-solid, #f6efe0);
-  --stage-ink: var(--calm-ink, #27221d);
-  --stage-muted: var(--calm-secondary, #5f5549);
-  --stage-line: color-mix(in srgb, var(--stage-ink) 12%, transparent);
-  --stage-accent: var(--accent, #a94730);
-  --stage-accent-ink: var(--accent-ink, #fff8ee);
+  --stage-surface: #eae6dd;
+  --stage-plinth: #e2ddd3;
+  --stage-ink: #161513;
+  --stage-muted: #5d5952;
+  --stage-line: rgba(21, 21, 19, 0.12);
+  --stage-line-strong: rgba(21, 21, 19, 0.22);
+  --stage-key-bg: #f4f2ec;
+  --stage-accent: #d9381e;
+  --stage-play-bg: #d9381e;
+  --stage-play-ink: #ffffff;
+  --stage-live-bg: rgba(217, 56, 30, 0.12);
+  --stage-live-ink: #a82510;
+  --stage-live-dot: #d9381e;
+  --tt-stroke: rgba(20, 20, 18, 0.14);
+  --tt-arm: #2a2b2f;
+  --tt-arm-hi: #585a62;
+  --tt-rest: #8d8c85;
+  --tt-gimbal-out: #c9cbd0;
+  --tt-gimbal-in: #1d1e22;
+  --tt-headshell: #1b1c1f;
+  --stage-track-bg: #f4f2ec;
   position: relative;
   min-width: 0;
   color: var(--stage-ink);
 }
 
 :root[data-theme-mode='dark'] .calm-discovery-stage {
-  --stage-surface: var(--calm-solid, #171b21);
-  --stage-ink: var(--calm-ink, #f4ede0);
-  --stage-muted: var(--calm-secondary, #b2aa9c);
-  --stage-line: rgba(244, 237, 224, 0.14);
+  --stage-surface: #141519;
+  --stage-plinth: #0a0b0d;
+  --stage-ink: #f2eee6;
+  --stage-muted: #98938a;
+  --stage-line: rgba(242, 238, 230, 0.10);
+  --stage-line-strong: rgba(242, 238, 230, 0.18);
+  --stage-key-bg: #1c1e24;
+  --stage-accent: #d8a258;
+  --stage-play-bg: #f2eee6;
+  --stage-play-ink: #111214;
+  --stage-live-bg: rgba(224, 90, 58, 0.16);
+  --stage-live-ink: #ff9c82;
+  --stage-live-dot: #e05a3a;
+  --tt-stroke: rgba(244, 237, 224, 0.14);
+  --tt-arm: #c9c4ba;
+  --tt-arm-hi: #f2ede4;
+  --tt-rest: #43434a;
+  --tt-gimbal-out: #25262b;
+  --tt-gimbal-in: #121316;
+  --tt-headshell: #2d2e34;
+  --stage-track-bg: #1c1e24;
 }
 
 .calm-stage-deck {
@@ -42,62 +74,200 @@
   width: 100%;
   min-width: 0;
   overflow: hidden;
-  border-radius: 20px;
+  border-radius: 14px;
   border: 1px solid var(--stage-line);
   background: var(--stage-surface);
-  box-shadow: 0 22px 42px -28px rgba(18, 13, 10, 0.42);
-  transform: translateX(clamp(-28px, var(--swipe-dx), 28px));
-  transition: transform 190ms cubic-bezier(0.22, 1, 0.36, 1);
-  will-change: transform;
+  box-shadow: none;
+  transform: translateX(clamp(-24px, var(--swipe-dx), 24px));
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .calm-stage-deck[data-swipe-dx] .calm-stage-card {
   transition: none;
 }
 
-/* Dark anodized aluminum turntable well — reads as a physical hi-fi plinth
-   equally naturally on archival paper and obsidian dark themes. */
+/* Turntable plinth — matches the active theme's hardware material */
 .calm-turntable {
   position: relative;
   display: grid;
-  place-items: center;
-  min-height: 204px;
-  padding: 14px 16px;
-  overflow: hidden;
-  background:
-    radial-gradient(circle at 38% 30%, #2b2520 0%, #191513 54%, #100e0d 100%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 248, 232, 0.08),
-    inset 0 -18px 34px -24px rgba(0, 0, 0, 0.78);
+  gap: 4px;
+  padding: 6px 10px 8px;
+  background: var(--stage-plinth);
+  border-bottom: 1px solid var(--stage-line);
 }
 
-.calm-vinyl-wrap {
-  position: relative;
-  width: clamp(176px, 48vw, 212px);
-  aspect-ratio: 1;
+.calm-plinth-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+}
+
+.calm-plinth-readout {
+  font-family: ui-monospace, 'JetBrains Mono', SFMono-Regular, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  color: var(--stage-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.calm-plinth-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.calm-stage-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 5px 9px;
+  border-radius: 4px;
+  background: var(--stage-live-bg);
+  color: var(--stage-live-ink);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.calm-stage-status i {
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
-  transform: translateX(-10px);
+  background: var(--stage-live-dot);
 }
 
-.calm-platter-rim {
-  position: absolute;
-  inset: -4px;
-  width: calc(100% + 8px);
-  height: calc(100% + 8px);
-  pointer-events: none;
+.calm-stage-status[data-status='paused'] {
+  background: var(--stage-line);
+  color: var(--stage-ink);
+}
+
+.calm-stage-status[data-status='paused'] i {
+  background: var(--stage-muted);
+}
+
+.calm-stage-status[data-status='error'] {
+  background: rgba(180, 35, 24, 0.16);
+  color: #b42318;
+}
+
+:root[data-theme-mode='dark'] .calm-stage-status[data-status='error'] {
+  background: rgba(255, 110, 90, 0.18);
+  color: #ffb4a8;
+}
+
+.calm-discovery-stage .calm-stage-favorite,
+.calm-discovery-stage .calm-stage-info {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 1px solid var(--stage-line-strong);
+  border-radius: 8px;
+  color: var(--stage-ink);
+  background: var(--stage-key-bg);
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.calm-discovery-stage .calm-stage-favorite[aria-pressed='true'] {
+  border-color: var(--stage-accent);
+  background: var(--stage-accent);
+  color: #ffffff;
+}
+
+:root[data-theme-mode='dark'] .calm-discovery-stage .calm-stage-favorite[aria-pressed='true'] {
+  color: #111214;
+}
+
+.calm-discovery-stage .calm-stage-favorite svg,
+.calm-discovery-stage .calm-stage-info svg {
+  width: 19px;
+  height: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Single shared coordinate system for platter + tonearm */
+.calm-turntable-stage {
+  position: relative;
+  width: 100%;
+  max-width: 280px;
+  aspect-ratio: 320 / 228;
+  margin: 0 auto;
+}
+
+.calm-tt-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.calm-tt-rim,
+.calm-tt-tick {
+  stroke: var(--tt-stroke);
+}
+
+.calm-tt-rest {
+  fill: var(--tt-rest);
+}
+
+.calm-tt-gimbal-outer {
+  fill: var(--tt-gimbal-out);
+  stroke: var(--tt-stroke);
+  stroke-width: 1;
+}
+
+.calm-tt-gimbal-inner {
+  fill: var(--tt-gimbal-in);
+}
+
+.calm-tt-arm {
+  fill: var(--tt-arm);
+  stroke: var(--tt-arm);
+}
+
+.calm-tt-arm-hi {
+  stroke: var(--tt-arm-hi);
+  opacity: 0.65;
+}
+
+.calm-tt-headshell {
+  fill: var(--tt-headshell);
+}
+
+.calm-tt-accent {
+  fill: var(--stage-accent);
 }
 
 .calm-vinyl-platter {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  border-radius: 50%;
-  box-shadow:
-    0 18px 36px -12px rgba(0, 0, 0, 0.72),
-    0 0 0 1px rgba(255, 248, 232, 0.09);
+  transform-box: view-box;
+  transform-origin: 128px 114px;
   animation: calm-vinyl-spin 14s linear infinite;
   animation-play-state: paused;
   will-change: transform;
+}
+
+.calm-tonearm-pivot {
+  transform-box: view-box;
+  transform-origin: 278px 36px;
+  transform: rotate(0deg);
+  transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.calm-turntable[data-arm-engaged='true'] .calm-tonearm-pivot {
+  transform: rotate(38deg);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -125,46 +295,19 @@
   50% { opacity: 0.42; transform: scale(0.84); }
 }
 
-.calm-vinyl-grooves {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-/* Stationary anisotropic specular reflection across pressed vinyl grooves */
-.calm-vinyl-sheen {
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  pointer-events: none;
-  background: conic-gradient(
-    from 28deg,
-    transparent 0deg 16deg,
-    rgba(255, 248, 232, 0.14) 40deg,
-    rgba(255, 248, 232, 0.03) 68deg,
-    transparent 96deg 196deg,
-    rgba(255, 248, 232, 0.11) 220deg,
-    rgba(255, 248, 232, 0.025) 248deg,
-    transparent 278deg 360deg
-  );
-  mix-blend-mode: screen;
-}
-
-/* Pressed LP center label rotates with the record */
+/* Center LP artwork positioned in exact SVG platter coordinates (128/320 = 40%, 114/228 = 50%) */
 .calm-vinyl-label {
   position: absolute;
+  left: 40%;
   top: 50%;
-  left: 50%;
-  width: 39%;
+  width: 22%;
   aspect-ratio: 1;
   border-radius: 50%;
   overflow: hidden;
   transform: translate(-50%, -50%);
-  box-shadow:
-    0 0 0 2.5px #181716,
-    0 0 0 3.5px rgba(244, 237, 224, 0.16),
-    inset 0 0 0 1px rgba(0, 0, 0, 0.25);
-  background: #e8dcc4;
+  box-shadow: 0 0 0 2px #141416, 0 0 0 3px rgba(244, 237, 224, 0.14);
+  background: #1b1d20;
+  pointer-events: none;
 }
 
 .calm-vinyl-label > .station-artwork,
@@ -176,91 +319,34 @@
 
 .calm-vinyl-label .station-artwork.station-artwork-editorial[data-has-image='false'],
 .calm-vinyl-label .station-artwork.station-artwork-editorial[data-image-loaded='false'] {
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  border: 0;
-  border-radius: 50%;
-  background: radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--station-artwork-paper) 94%, #fff), var(--station-artwork-paper) 72%);
-}
-
-.calm-vinyl-label .station-artwork.station-artwork-editorial[data-has-image='false']::before,
-.calm-vinyl-label .station-artwork.station-artwork-editorial[data-image-loaded='false']::before {
-  inset: 5px !important;
-  width: auto !important;
-  height: auto !important;
-  aspect-ratio: auto !important;
-  border: 1px solid color-mix(in srgb, var(--station-artwork-ink) 28%, transparent) !important;
-  border-radius: 50% !important;
-  background: none !important;
-  box-shadow: none !important;
-  transform: none !important;
-  opacity: 0.72 !important;
-}
-
-.calm-vinyl-label .station-artwork.station-artwork-editorial[data-has-image='false']::after,
-.calm-vinyl-label .station-artwork.station-artwork-editorial[data-image-loaded='false']::after {
-  content: '' !important;
-  left: 16% !important;
-  right: 16% !important;
-  top: 66% !important;
-  bottom: auto !important;
-  width: auto !important;
-  height: 1px !important;
-  background: color-mix(in srgb, var(--station-artwork-ink) 32%, transparent) !important;
+  align-items: flex-start !important;
+  justify-content: center !important;
+  padding-top: 16% !important;
 }
 
 .calm-vinyl-label .station-artwork.station-artwork-editorial[data-has-image='false'] span,
 .calm-vinyl-label .station-artwork.station-artwork-editorial[data-image-loaded='false'] span {
-  display: block;
-  width: 100%;
-  padding: 13px 0 0 !important;
-  text-align: center;
-  font-size: 15px !important;
-  font-weight: 700;
-  line-height: 1;
+  height: auto !important;
+  font-size: 13px !important;
   letter-spacing: 0.04em !important;
+  text-align: center;
+  transform: none;
 }
 
-/* Machined center spindle hole */
 .calm-vinyl-spindle {
   position: absolute;
-  top: 50%;
   left: 50%;
+  top: 50%;
   width: 10px;
   height: 10px;
   border-radius: 50%;
   transform: translate(-50%, -50%);
-  background: radial-gradient(circle at 38% 34%, #3c3732, #0d0c0b 65%);
-  box-shadow:
-    0 0 0 1.5px rgba(235, 226, 208, 0.65),
-    0 1px 2px rgba(0, 0, 0, 0.65);
-}
-
-/* Articulated tonearm pivoted cleanly from gimbal center (88, 36) */
-.calm-tonearm {
-  position: absolute;
-  top: 0;
-  right: 8px;
-  width: 100px;
-  height: 184px;
-  pointer-events: none;
-  overflow: visible;
-  filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.45));
-}
-
-.calm-tonearm-pivot {
-  transform-box: view-box;
-  transform-origin: 88px 36px;
-  transform: rotate(0deg);
-  transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.calm-turntable[data-arm-engaged='true'] .calm-tonearm-pivot {
-  transform: rotate(25deg);
+  background: #0e0e0f;
+  box-shadow: 0 0 0 1.5px var(--stage-accent);
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .calm-vinyl-platter,
   .calm-tonearm-pivot,
   .calm-stage-card,
   .calm-stage-deck[data-swipe-dx] .calm-stage-card {
@@ -270,55 +356,61 @@
   }
 }
 
-.calm-discovery-stage .calm-stage-favorite {
-  position: absolute;
-  z-index: 3;
-  top: 12px;
-  left: 12px;
-  display: grid;
-  place-items: center;
-  width: 44px;
-  min-width: 44px;
-  height: 44px;
-  min-height: 44px;
-  padding: 0 !important;
-  border: 1px solid rgba(244, 237, 224, 0.24) !important;
-  border-radius: 50%;
-  color: #f4ede0 !important;
-  background: rgba(24, 21, 19, 0.68) !important;
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
-  cursor: pointer;
-  transition: background-color 160ms ease, color 160ms ease, transform 160ms ease;
+/* Field Instrument recessed OLED telemetry strip */
+.calm-oled-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 5px;
+  background: #101215;
+  color: #cdd3dc;
+  font-family: ui-monospace, 'JetBrains Mono', SFMono-Regular, monospace;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.03em;
 }
 
-.calm-discovery-stage .calm-stage-favorite[aria-pressed='true'] {
-  border-color: var(--stage-accent) !important;
-  background: var(--stage-accent) !important;
-  color: var(--stage-accent-ink) !important;
+.calm-oled-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  white-space: nowrap;
 }
 
-.calm-discovery-stage .calm-stage-favorite svg {
-  width: 20px;
-  height: 20px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.9;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+.app-shell-v2[data-calm='true'] .calm-home .calm-oled-left strong,
+.calm-oled-left strong {
+  color: #ff6a26;
+  font-weight: 700;
 }
 
-.calm-discovery-stage .calm-stage-favorite:active {
-  transform: scale(0.94);
+.app-shell-v2[data-calm='true'] .calm-home .calm-oled-left strong[data-state='playing'],
+.calm-oled-left strong[data-state='playing'] {
+  color: #2ee68a;
+}
+
+.app-shell-v2[data-calm='true'] .calm-home .calm-oled-left strong[data-state='error'],
+.calm-oled-left strong[data-state='error'] {
+  color: #ff6b6b;
+}
+
+.calm-oled-right {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #8f98a6;
 }
 
 /* Receiver body */
 .calm-stage-card-body {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 9px;
   min-width: 0;
-  padding: 13px 16px 14px;
+  padding: 12px 14px 13px;
   background: var(--stage-surface);
 }
 
@@ -332,223 +424,67 @@
 
 .calm-stage-card-copy {
   display: grid;
-  gap: 4px;
+  gap: 3px;
   min-width: 0;
 }
 
-.calm-stage-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 10.5px;
-  font-weight: 720;
-  letter-spacing: 0.045em;
-  text-transform: uppercase;
-  color: #f4ede0;
-}
-
-.calm-turntable-status {
-  position: absolute;
-  left: 12px;
-  bottom: 12px;
-  z-index: 3;
-  padding: 5px 10px;
-  border-radius: 999px;
-  border: 1px solid rgba(244, 237, 224, 0.2);
-  background: rgba(20, 18, 16, 0.76);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
-}
-
-.calm-stage-status i {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #a89a87;
-}
-
-.calm-discovery-stage[data-stage-status='playing'] .calm-stage-status {
-  color: #a9efc2;
-}
-
-.calm-discovery-stage[data-stage-status='playing'] .calm-stage-status i {
-  background: #4ecb7d;
-  box-shadow: 0 0 0 3px rgba(78, 203, 125, 0.24);
-}
-
-.calm-discovery-stage[data-stage-status='buffering'] .calm-stage-status i {
-  background: #e3aa4a;
-}
-
-.calm-discovery-stage[data-stage-status='error'] .calm-stage-status {
-  color: #ffb1a8;
-}
-
-.calm-discovery-stage[data-stage-status='error'] .calm-stage-status i {
-  background: #ea6557;
-}
-
-.calm-discovery-stage .calm-stage-station {
+.app-shell-v2[data-calm='true'] .calm-home .calm-stage-station,
+.calm-stage-station {
   margin: 0;
-  font-size: clamp(20px, 5vw, 24px);
-  font-weight: 750;
-  line-height: 1.12;
-  letter-spacing: -0.02em;
   color: var(--stage-ink);
-  overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
   overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.calm-stage-details {
-  font-size: 13.5px;
-  line-height: 1.3;
+.calm-stage-meta {
+  margin: 0;
   color: var(--stage-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.calm-discovery-stage .calm-stage-info {
-  display: grid;
-  place-items: center;
-  flex: 0 0 44px;
-  width: 44px;
-  height: 44px;
-  padding: 0 !important;
-  border-radius: 50%;
-  border: 1px solid var(--stage-line) !important;
-  background: transparent !important;
-  color: var(--stage-ink) !important;
-  cursor: pointer;
-}
-
-.calm-stage-info svg {
-  width: 19px;
-  height: 19px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-}
-
-.calm-stage-track-bar {
-  display: grid;
-  gap: 8px;
-  padding: 10px 12px;
-  border-radius: 12px;
-  border: 1px solid var(--stage-line);
-  background: color-mix(in srgb, var(--stage-ink) 4%, transparent);
-}
-
-.calm-stage-track {
-  margin: 0;
-  font-size: 13.5px;
-  font-weight: 650;
+  font-size: 13px;
   line-height: 1.3;
-  color: var(--stage-ink);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.calm-stage-track-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.calm-stage-track-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  flex: 1 1 auto;
-  min-width: 44px;
-  min-height: 44px;
-  padding: 0 12px !important;
-  border-radius: 12px;
-  border: 1px solid var(--stage-line) !important;
-  background: transparent !important;
-  color: var(--stage-ink) !important;
-  font-size: 12.5px;
-  font-weight: 650;
-  cursor: pointer;
-}
-
-.calm-stage-track-btn[aria-pressed='true'],
-.calm-stage-track-btn.calm-stage-track-service {
-  border-color: color-mix(in srgb, var(--stage-accent) 44%, transparent) !important;
-  color: var(--stage-accent) !important;
-}
-
-.calm-stage-track-btn svg {
-  width: 15px;
-  height: 15px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.9;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.calm-stage-slow-next {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  width: 100%;
-  min-height: 44px;
-  padding: 8px 12px !important;
-  border-radius: 12px;
-  border: 1px solid color-mix(in srgb, var(--stage-accent) 42%, transparent) !important;
-  background: color-mix(in srgb, var(--stage-accent) 9%, transparent) !important;
-  color: var(--stage-accent) !important;
-  font-size: 12.5px;
-  font-weight: 650;
-  text-align: left;
-  cursor: pointer;
-}
-
-.calm-stage-slow-next svg {
-  flex: 0 0 18px;
-  width: 18px;
-  height: 18px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.9;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-/* Transport row */
+/* Hardware transport row */
 .calm-stage-actions {
   display: grid;
-  grid-template-columns: 46px minmax(0, 1fr) 46px;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  gap: 8px;
   align-items: center;
-  gap: 10px;
 }
 
-.calm-stage-prev,
+.calm-stage-previous,
 .calm-stage-next {
   display: grid;
   place-items: center;
-  width: 46px;
+  width: 44px;
+  min-width: 44px;
   height: 46px;
-  padding: 0 !important;
-  border-radius: 50%;
-  border: 1px solid var(--stage-line) !important;
-  background: transparent !important;
-  color: var(--stage-ink) !important;
+  min-height: 44px;
+  padding: 0;
+  border: 1px solid var(--stage-line-strong);
+  border-radius: 8px;
+  background: var(--stage-key-bg);
+  color: var(--stage-ink);
   cursor: pointer;
 }
 
-.calm-stage-prev svg,
+.calm-stage-previous:disabled,
+.calm-stage-next:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.calm-stage-previous svg,
 .calm-stage-next svg {
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   fill: none;
   stroke: currentColor;
   stroke-width: 2;
@@ -557,84 +493,154 @@
 }
 
 .calm-stage-play {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  min-height: 48px;
-  padding: 0 18px !important;
-  border-radius: 24px;
-  border: 0 !important;
-  background: var(--stage-accent) !important;
-  color: var(--stage-accent-ink) !important;
-  font-size: 15px;
+  gap: 9px;
+  height: 46px;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--stage-play-bg);
+  color: var(--stage-play-ink);
+  font: inherit;
+  font-size: 14px;
   font-weight: 700;
   letter-spacing: -0.01em;
   cursor: pointer;
 }
 
 .calm-stage-play[aria-disabled='true'] {
-  cursor: progress;
-  opacity: 0.78;
+  opacity: 0.72;
+  cursor: wait;
 }
 
-.calm-stage-actions button:disabled {
-  opacity: 0.36;
-  cursor: default;
+.calm-stage-play svg {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
 }
 
-.calm-discovery-stage button:focus-visible {
-  outline: 2.5px solid var(--stage-accent);
-  outline-offset: 2px;
+/* Live track bar (sits BELOW transport so Play never shifts vertically) */
+.calm-stage-track-bar {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--stage-line);
+  background: var(--stage-track-bg);
 }
 
-@media (max-width: 350px) {
-  .calm-turntable {
-    min-height: 210px;
-    padding: 16px 12px 14px;
-  }
+.calm-stage-track {
+  color: var(--stage-ink);
+  font-size: 13.5px;
+  font-weight: 650;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
-  .calm-vinyl-wrap {
-    width: 174px;
-    transform: translateX(-10px);
-  }
+.calm-stage-track-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
 
-  .calm-tonearm {
-    width: 96px;
-    height: 176px;
-    right: 4px;
-  }
+.calm-stage-track-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 6px;
+  border: 1px solid var(--stage-line-strong);
+  background: transparent;
+  color: var(--stage-ink);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 650;
+  cursor: pointer;
+}
 
-  .calm-stage-card-body {
-    padding: 14px 14px 16px;
-  }
+.calm-stage-track-btn.is-service {
+  background: color-mix(in srgb, var(--stage-accent) 12%, transparent);
+  border-color: color-mix(in srgb, var(--stage-accent) 32%, transparent);
+  color: var(--stage-ink);
+}
+
+.calm-stage-track-btn[aria-pressed='true'] {
+  background: var(--stage-ink);
+  border-color: var(--stage-ink);
+  color: var(--stage-surface);
+}
+
+.calm-stage-track-btn svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.calm-stage-slow-next button {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1px solid var(--stage-line-strong);
+  background: var(--stage-key-bg);
+  color: var(--stage-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
 }
 
 @media (min-width: 820px) {
   .calm-turntable {
-    min-height: 274px;
-    padding: 24px 22px 20px;
+    gap: 6px;
+    padding: 10px 14px 10px;
   }
 
-  .calm-vinyl-wrap {
-    width: 236px;
-  }
-
-  .calm-vinyl-label .station-artwork.station-artwork-editorial[data-has-image='false'] span,
-  .calm-vinyl-label .station-artwork.station-artwork-editorial[data-image-loaded='false'] span {
-    padding-top: 17px !important;
-    font-size: 18px !important;
-  }
-
-  .calm-tonearm {
-    width: 120px;
-    height: 218px;
-    top: 8px;
-    right: 12px;
+  .calm-turntable-stage {
+    max-width: 410px;
   }
 
   .calm-stage-card-body {
-    gap: 12px;
-    padding: 16px 18px 18px;
+    gap: 11px;
+    padding: 14px 16px 16px;
+  }
+
+  .calm-stage-station {
+    font-size: 24px;
+  }
+
+  .calm-stage-track-bar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+}
+
+@media (max-width: 340px) {
+  .calm-turntable {
+    padding: 8px 10px;
+  }
+
+  .calm-stage-card-body {
+    padding: 12px 12px 14px;
+  }
+
+  .calm-stage-station {
+    font-size: 18px;
+  }
+
+  .calm-stage-track-btn {
+    padding: 0 10px;
+    font-size: 12px;
   }
 }

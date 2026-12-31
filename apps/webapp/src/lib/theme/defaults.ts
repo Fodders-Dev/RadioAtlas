@@ -98,26 +98,24 @@ export const DEFAULT_RADIOATLAS_THEMES: RadioAtlasTheme[] = [
     createdAt: BUILT_AT,
     updatedAt: BUILT_AT,
     builtin: true,
-    // journal: the warm paper of the accepted A4 «Журнал» direction — cream
-    // ground with a peach and sage glow, rust accent, rounded type. The calm
-    // preview opens on it; any other choice in Theme Studio still wins.
+    // journal: matte alabaster Braun Studio ground with crisp signal vermilion
+    // accent — zero peach radial wash, zero toy blur.
     mode: 'light',
     layers: {
       accent: {
-        hue: 12,
-        sat: 54,
-        lightness: 45
+        hue: 8,
+        sat: 76,
+        lightness: 48
       },
       background: {
         kind: 'gradient',
-        gradient:
-          'radial-gradient(ellipse at 90% 30%, rgba(246, 213, 183, 0.5) 0%, transparent 60%), radial-gradient(ellipse at 3% 65%, rgba(212, 219, 207, 0.5) 0%, transparent 55%), linear-gradient(180deg, #fcf7ed 0%, #f8efe1 100%)'
+        gradient: 'linear-gradient(180deg, #f4f2ec 0%, #f4f2ec 100%)'
       },
       font: {
-        family: 'rounded'
+        family: 'system'
       },
       icons: {
-        style: 'soft'
+        style: 'sharp'
       }
     }
   },

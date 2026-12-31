@@ -76,7 +76,7 @@ describe('station visual semantics', () => {
     const artwork = container.querySelector<HTMLElement>('.station-artwork')!;
     expect(artwork.dataset.artworkSource).toBe('station-artwork');
     expect(artwork.dataset.imageLoaded).toBe('false');
-    expect(artwork.textContent).toBe('T');
+    expect(artwork.textContent).toBe('TT');
     const img = artwork.querySelector('img')!;
     expect(img.getAttribute('src')).toBe('https://images.test/owner-artwork.png');
     act(() => {
@@ -115,7 +115,7 @@ describe('station visual semantics', () => {
     expect(fallback.dataset.artworkSource).toBe('generated');
     expect(fallback.dataset.hasImage).toBe('false');
     expect(fallback.querySelector('img')).toBeNull();
-    expect(fallback.textContent).toBe('R');
+    expect(fallback.textContent).toBe('RA');
   });
 
   it('renders a cached StationScene only as a decorative opt-in layer', async () => {

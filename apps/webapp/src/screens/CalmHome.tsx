@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { StationLite } from '../types';
-import type { CatalogMoodRail } from '../domain/contracts';
+import type { CatalogMoodRail, CatalogSpotlight } from '../domain/contracts';
 import { useCatalog } from '../state/CatalogContext';
 import { useLibrary, usePlayback, useShell } from '../state/RadioContext';
 import { useLocale } from '../state/LocaleContext';
@@ -9,7 +9,9 @@ import { normalizeStationName } from '../lib/stationUtils';
 import { stationGenreFamily } from '../lib/stationGenre';
 import { isMusicShowcaseStation, scoreMusicShowcaseStation } from '../lib/musicShowcaseFilter';
 import { exactStationGenreLabel, pickHomeTrio } from '../lib/homeTrio';
+import { liraOpeningStations } from '../lib/liraOpening';
 import { localizedCountry } from '../lib/countryName';
+import { resolvePlaceClock } from '../lib/placeClock';
 import { CalmLiraFace } from '../components/CalmLiraFace';
 import { StationArtwork } from '../components/StationArtwork';
 import { CalmSourceSheet } from './CalmSourceSheet';
@@ -26,16 +28,18 @@ import type { TrackHistoryItem } from '../state/radio/types';
 import './calm-home-wave.css';
 import './calm-home-poster.css';
 
-// Delete-first Home: one analog vinyl receiver, three genuinely distinct
-// stations right beside/under it, a 1-tap «All genres» entry, and a quiet
-// personal section ONLY when the listener has real saved history.
-// Browsing never changes audio; only explicit Play does.
+// Rich 9-block Home in the Braun Studio / Field Instrument / Nocturne Vinyl mix:
+// Clean first screen (turntable + 3 fast switches + Lira note), followed by
+// distinct editorial/instrument shelves built from real catalog data.
+// All shelves freeze for the visit: play, save, and capture never reshuffle.
 
 type Props = {
   station: StationLite;
   stations: StationLite[];
   discoveryStations: StationLite[];
   moodRails: CatalogMoodRail[];
+  topVoted?: StationLite[];
+  aroundTheWorld?: CatalogSpotlight | null;
   onPlay: (station: StationLite, playlist: StationLite[], source: string) => void;
   onSearch: (query: string) => void;
 };
@@ -49,6 +53,29 @@ const resumeDiscovery = (seed: number): DiscoveryVisit => {
   return discoveryVisit;
 };
 
+type CountryGroup = {
+  key: string;
+  label: string;
+  lat: number | null;
+  lon: number | null;
+  stations: StationLite[];
+};
+
+const HOME_GENRE_IDS = [
+  'electronic', 'drumAndBass', 'rock', 'hipHop',
+  'jazz', 'ambient', 'indie', 'metal',
+  'bossaNova', 'synthwave', 'folk', 'classical'
+] as const;
+
+const DECADES: ReadonlyArray<{ id: string; labelRu: string; labelEn: string; query: string; rx: RegExp }> = [
+  { id: '60s', labelRu: '60-е', labelEn: '60s', query: '60s', rx: /\b(60s|196\d|sixties|60-е)\b/i },
+  { id: '70s', labelRu: '70-е', labelEn: '70s', query: '70s', rx: /\b(70s|197\d|seventies|70-е)\b/i },
+  { id: '80s', labelRu: '80-е', labelEn: '80s', query: '80s', rx: /\b(80s|198\d|eighties|80-е)\b/i },
+  { id: '90s', labelRu: '90-е', labelEn: '90s', query: '90s', rx: /\b(90s|199\d|nineties|90-е)\b/i },
+  { id: '00s', labelRu: '00-е', labelEn: '00s', query: '2000s', rx: /\b(00s|2000s|200\d|noughties|00-е)\b/i },
+  { id: '10s', labelRu: '10-е', labelEn: '10s', query: '2010s', rx: /\b(10s|2010s|201\d|10-е)\b/i }
+];
+
 const Icon = ({ d }: { d: string }) => (
   <svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>
 );
@@ -57,8 +84,25 @@ const REFRESH = 'M20 12a8 8 0 1 1-2.34-5.66L20 8.5M20 4v4.5h-4.5';
 
 const dedupe = (list: StationLite[]) => [...new Map(list.map((s) => [s.stationuuid, s])).values()];
 
-export function CalmHome({ station, stations, discoveryStations, onPlay, onSearch }: Props) {
+const projectPin = (lat: number | null, lon: number | null): { x: number; y: number } | null => {
+  if (typeof lat !== 'number' || typeof lon !== 'number' || !Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  if (Math.abs(lat) < 0.001 && Math.abs(lon) < 0.001) return null;
+  const x = Math.max(8, Math.min(292, ((lon + 180) / 360) * 300));
+  const y = Math.max(8, Math.min(112, ((90 - lat) / 180) * 120));
+  return { x: Number(x.toFixed(1)), y: Number(y.toFixed(1)) };
+};
+
+export function CalmHome({
+  station,
+  stations,
+  discoveryStations,
+  topVoted = [],
+  aroundTheWorld = null,
+  onPlay,
+  onSearch
+}: Props) {
   const { t, locale } = useLocale();
+  const isRu = locale.toLowerCase().startsWith('ru');
   const { fetchStationById } = useCatalog();
   const { player, nowPlaying, nowPlayingStatus, copyTrack, queue, playNext, playPrevious, playStation } = usePlayback();
   const { trackHistory, knownStations, favorites, playbackHistory, isStationHiddenFromRecommendations, isFavorite, toggleFavorite } = useLibrary();
@@ -66,6 +110,8 @@ export function CalmHome({ station, stations, discoveryStations, onPlay, onSearc
   const { preferredShortLabel, openTrackInService, pickerModal } = useTrackServiceOpener();
   const [discovery] = useState(() => resumeDiscovery(homeState.sessionSeed));
   const [trioOffset, setTrioOffset] = useState(() => discovery.trioOffset ?? 0);
+  const [selectedCountry, setSelectedCountry] = useState('');
+  const [selectedDecade, setSelectedDecade] = useState('80s');
   const [source, setSource] = useState<StationLite | null>(null);
   const [sourceFind, setSourceFind] = useState<TrackHistoryItem | null>(null);
   const [memoryBusy, setMemoryBusy] = useState(false);
@@ -99,9 +145,9 @@ export function CalmHome({ station, stations, discoveryStations, onPlay, onSearc
     };
   }, []);
 
-  // Frozen for the visit: play, save, and capture never reshuffle the deck.
+  // Frozen for the visit: play, save, and capture never reshuffle Home.
   const [visit] = useState(() => {
-    const basePool = dedupe([station, ...stations, ...discoveryStations])
+    const basePool = dedupe([station, ...stations, ...discoveryStations, ...topVoted, ...(aroundTheWorld?.stations || [])])
       .filter((s) => !isStationHiddenFromRecommendations(s.stationuuid) && s.lastcheckok !== 0);
     const musicPool = basePool.filter((s) => isMusicShowcaseStation(s));
     const rawPool = musicPool.length >= 4 ? musicPool : basePool;
@@ -121,16 +167,86 @@ export function CalmHome({ station, stations, discoveryStations, onPlay, onSearc
       }
     }
     pool = diversifyCalmPoolByCountry(pool);
+    const leadStation = pool[0] ?? station;
+
+    // Block 3: Continue listening (real user history, excluding current hero)
+    const recentStations = dedupe(
+      playbackHistory
+        .slice()
+        .reverse()
+        .filter((item) => item.stationuuid !== leadStation.stationuuid && !isStationHiddenFromRecommendations(item.stationuuid))
+    ).slice(0, 4);
+
+    // Block 4: Popular now (real topVoted list first, fallback to pool)
+    const popularSource = topVoted.filter((s) => s.lastcheckok !== 0 && !isStationHiddenFromRecommendations(s.stationuuid));
+    const popularStations = dedupe(
+      (popularSource.length >= 3 ? popularSource : pool).filter((item) => item.stationuuid !== leadStation.stationuuid)
+    ).slice(0, 6);
+
+    // Block 5: Radio by country (grouped from real stations in pool)
+    const byCountry = new Map<string, StationLite[]>();
+    for (const item of pool) {
+      const rawCountry = (item.country || '').trim();
+      if (!rawCountry) continue;
+      const bucket = byCountry.get(rawCountry) ?? [];
+      bucket.push(item);
+      byCountry.set(rawCountry, bucket);
+    }
+    const countryGroups: CountryGroup[] = [...byCountry.entries()]
+      .sort((a, b) => b[1].length - a[1].length)
+      .slice(0, 6)
+      .map(([rawCountry, list]) => {
+        const withGeo = list.find((s) => typeof s.geo_lat === 'number' && typeof s.geo_long === 'number' && (Math.abs(s.geo_lat) > 0.001 || Math.abs(s.geo_long) > 0.001));
+        return {
+          key: rawCountry,
+          label: localizedCountry(list[0], locale) || rawCountry,
+          lat: withGeo?.geo_lat ?? null,
+          lon: withGeo?.geo_long ?? null,
+          stations: list.slice(0, 3)
+        };
+      });
+
+    // Block 9: Contrasting Lira picks (2 distinct genre families)
+    const liraPicks = liraOpeningStations(null, pool.filter((item) => item.stationuuid !== leadStation.stationuuid));
+
     return {
-      station: pool[0] ?? station,
+      station: leadStation,
       pool,
       trioFavorites: favorites,
       trioHistory: playbackHistory,
+      recentStations,
+      popularStations,
+      countryGroups,
+      liraPicks,
       finds: trackHistory.slice(0, 1),
       memory: pickHomeMemory({ trackHistory, knownStations, sessionSeed: homeState.sessionSeed, locale })
     };
   });
   const [trioExcludeId, setTrioExcludeId] = useState(() => visit.station.stationuuid);
+
+  const activeCountryGroup =
+    visit.countryGroups.find((g) => g.key === selectedCountry) ?? visit.countryGroups[0] ?? null;
+
+  const activeCountryClock = useMemo(() => {
+    if (!activeCountryGroup || activeCountryGroup.lat === null || activeCountryGroup.lon === null) return null;
+    const sample = activeCountryGroup.stations[0];
+    return resolvePlaceClock({
+      lat: activeCountryGroup.lat,
+      lon: activeCountryGroup.lon,
+      country: activeCountryGroup.key,
+      state: sample?.state,
+      locale
+    });
+  }, [activeCountryGroup, locale]);
+
+  const activeDecadeSpec = DECADES.find((d) => d.id === selectedDecade) ?? DECADES[2];
+  const decadeStations = useMemo(
+    () =>
+      visit.pool
+        .filter((item) => activeDecadeSpec.rx.test(`${item.tags || ''} ${item.name || ''}`))
+        .slice(0, 3),
+    [activeDecadeSpec, visit.pool]
+  );
 
   const listener = player.pending ?? player.current ?? null;
   const offer = listener ?? visit.station;
@@ -287,9 +403,16 @@ export function CalmHome({ station, stations, discoveryStations, onPlay, onSearc
     setSource(selected);
   };
 
+  const toggleOrPlay = (s: StationLite, list: StationLite[], sourceId: string) => {
+    const current = listener?.stationuuid === s.stationuuid;
+    if (current && player.status !== 'error') void player.toggle();
+    else onPlay(s, list, sourceId);
+  };
+
   const ai = isAiAssistantEnabled();
   const latestFind = !visit.memory ? visit.finds[0] ?? null : null;
   const latestFindSource = latestFind ? knownStations.find((s) => s.stationuuid === latestFind.stationId) : undefined;
+  const offerCountry = localizedCountry(offer, locale);
 
   return (
     <div className="calm-home calm-journal calm-home-v2" data-calm-home>
@@ -345,12 +468,13 @@ export function CalmHome({ station, stations, discoveryStations, onPlay, onSearc
         </div>
       </header>
 
+      {/* BLOCK 1 + 2: Turntable Receiver & Three Fast Switches */}
       <div className="calm-home-stage-grid">
         <CalmDiscoveryStage
           station={offer}
           status={listenerStatus}
           statusLabel={listenerStatusLabel}
-          country={localizedCountry(offer, locale)}
+          country={offerCountry}
           details={exactStationGenreLabel(offer, t, locale)}
           track={liveTrack}
           trackSaved={liveTrackSaved}
@@ -410,165 +534,499 @@ export function CalmHome({ station, stations, discoveryStations, onPlay, onSearc
         />
 
         <div className="calm-home-side">
-        <section className="calm-home-trio" data-home-trio aria-label={t('journal.otherStations')}>
+          <section className="calm-home-trio" data-home-trio aria-label={t('journal.otherStations')}>
+            <div className="calm-home-trio-head">
+              <h2>{t('journal.otherStations')}</h2>
+              <button
+                type="button"
+                className="calm-text calm-home-all-genres"
+                data-calm-all-genres
+                onClick={openSearchGenres}
+              >
+                <span>{t('journal.genresAll')}</span>
+                <Icon d={ARROW} />
+              </button>
+            </div>
+
+            <div className="calm-home-trio-list">
+              {trio.map((s, index) => {
+                const name = normalizeStationName(s.name);
+                const meta = [localizedCountry(s, locale), exactStationGenreLabel(s, t, locale)].filter(Boolean).join(' · ');
+                const current = listener?.stationuuid === s.stationuuid;
+                const rowPlaying = current && player.isPlaying && !player.pending;
+                return (
+                  <article
+                    key={s.stationuuid}
+                    className="calm-trio-row"
+                    data-home-trio-row={s.stationuuid}
+                    data-current={current || undefined}
+                  >
+                    <span className="calm-trio-num" aria-hidden="true">
+                      {String(index + 1).padStart(2, '0')}
+                    </span>
+                    <button
+                      type="button"
+                      className="calm-trio-info"
+                      data-home-trio-info
+                      onClick={() => openSource(s)}
+                      aria-label={t('journal.sourceOpen', { name })}
+                    >
+                      <StationArtwork station={s} size="sm" className="calm-trio-art" />
+                      <span className="calm-trio-copy">
+                        <strong>{name}</strong>
+                        {meta && <small>{meta}</small>}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`calm-trio-play${rowPlaying ? ' is-playing' : ''}`}
+                      data-home-trio-play
+                      aria-label={rowPlaying ? t('common.pause') : t('journal.playStation', { name })}
+                      onClick={() =>
+                        toggleOrPlay(s, [s, ...visit.pool.filter((item) => item.stationuuid !== s.stationuuid)], 'home-trio')
+                      }
+                    >
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        {rowPlaying ? <path d="M7 5h4v14H7V5Zm6 0h4v14h-4V5Z" /> : <path d="M8 5v14l11-7L8 5Z" />}
+                      </svg>
+                    </button>
+                  </article>
+                );
+              })}
+            </div>
+
+            {visit.pool.length > 4 && (
+              <button
+                type="button"
+                className="calm-home-other-three"
+                data-home-other-three
+                onClick={() => {
+                  setTrioExcludeId(offer.stationuuid);
+                  setTrioOffset((n) => n + 1);
+                }}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d={REFRESH} />
+                </svg>
+                <span>{t('journal.otherThree')}</span>
+              </button>
+            )}
+          </section>
+
+          {ai && (
+            <div className="calm-welcome calm-home-lira-quiet" data-calm-lira-context>
+              <button type="button" className="calm-lira-line" onClick={() => requestChat()} data-calm-lira>
+                <span className="calm-lira-face" aria-hidden="true"><CalmLiraFace /></span>
+                <span>
+                  <strong>{t('journal.liraName')}</strong>
+                  <span>{t('journal.liraLine')}</span>
+                </span>
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* BLOCK 3: Continue listening (horizontal sleeve shelf) */}
+      {visit.recentStations.length > 0 && (
+        <section className="calm-home-section" data-home-recent aria-label={t('journal.continueListening')}>
           <div className="calm-home-trio-head">
-            <h2>{t('journal.otherStations')}</h2>
-            <button
-              type="button"
-              className="calm-text calm-home-all-genres"
-              data-calm-all-genres
-              onClick={openSearchGenres}
-            >
-              <span>{t('journal.genresAll')}</span>
+            <h2>{t('journal.continueListening')}</h2>
+            <button type="button" className="calm-text calm-home-section-link" onClick={() => openLibraryTab('recent')}>
+              <span>{t('journal.recentAll')}</span>
               <Icon d={ARROW} />
             </button>
           </div>
+          <div className="calm-sleeve-rail">
+            {visit.recentStations.map((s) => {
+              const name = normalizeStationName(s.name);
+              const meta = [localizedCountry(s, locale), exactStationGenreLabel(s, t, locale)].filter(Boolean).join(' · ');
+              return (
+                <button
+                  key={s.stationuuid}
+                  type="button"
+                  className="calm-sleeve-card"
+                  onClick={() => toggleOrPlay(s, visit.recentStations, 'home-recent')}
+                >
+                  <StationArtwork station={s} size="card" className="calm-sleeve-art" />
+                  <strong>{name}</strong>
+                  {meta && <small>{meta}</small>}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
-          <div className="calm-home-trio-list">
-            {trio.map((s, index) => {
+      {/* BLOCK 4: What's popular now (tight 2-column broadcast chart) */}
+      {visit.popularStations.length >= 2 && (
+        <section className="calm-home-section" data-home-popular aria-label={t('journal.popularNow')}>
+          <div className="calm-home-trio-head">
+            <h2>{t('journal.popularNow')}</h2>
+            <button type="button" className="calm-text calm-home-section-link" onClick={() => onSearch('')}>
+              <span>{t('journal.popularChart')}</span>
+              <Icon d={ARROW} />
+            </button>
+          </div>
+          <div className="calm-chart-grid">
+            {visit.popularStations.map((s, idx) => {
               const name = normalizeStationName(s.name);
               const meta = [localizedCountry(s, locale), exactStationGenreLabel(s, t, locale)].filter(Boolean).join(' · ');
               const current = listener?.stationuuid === s.stationuuid;
               const rowPlaying = current && player.isPlaying && !player.pending;
               return (
-                <article
-                  key={s.stationuuid}
-                  className="calm-trio-row"
-                  data-home-trio-row={s.stationuuid}
-                  data-current={current || undefined}
-                >
-                  <span className="calm-trio-num" aria-hidden="true">
-                    {String(index + 1).padStart(2, '0')}
-                  </span>
+                <div key={s.stationuuid} className="calm-chart-row">
+                  <span className="calm-chart-rank" aria-hidden="true">{idx + 1}</span>
                   <button
                     type="button"
-                    className="calm-trio-info"
-                    data-home-trio-info
+                    className="calm-chart-info"
                     onClick={() => openSource(s)}
                     aria-label={t('journal.sourceOpen', { name })}
                   >
-                    <StationArtwork station={s} size="sm" className="calm-trio-art" />
-                    <span className="calm-trio-copy">
+                    <StationArtwork station={s} size="sm" className="calm-chart-art" />
+                    <span className="calm-chart-copy">
                       <strong>{name}</strong>
                       {meta && <small>{meta}</small>}
                     </span>
                   </button>
                   <button
                     type="button"
-                    className="calm-trio-play"
-                    data-home-trio-play
+                    className={`calm-trio-play${rowPlaying ? ' is-playing' : ''}`}
                     aria-label={rowPlaying ? t('common.pause') : t('journal.playStation', { name })}
-                    onClick={() => {
-                      if (current && player.status !== 'error') void player.toggle();
-                      else onPlay(s, [s, ...visit.pool.filter((item) => item.stationuuid !== s.stationuuid)], 'home-trio');
-                    }}
+                    onClick={() => toggleOrPlay(s, visit.popularStations, 'home-popular')}
                   >
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                       {rowPlaying ? <path d="M7 5h4v14H7V5Zm6 0h4v14h-4V5Z" /> : <path d="M8 5v14l11-7L8 5Z" />}
                     </svg>
                   </button>
-                </article>
+                </div>
               );
             })}
           </div>
-
-          {visit.pool.length > 4 && (
-            <button
-              type="button"
-              className="calm-home-other-three"
-              data-home-other-three
-              onClick={() => {
-                setTrioExcludeId(offer.stationuuid);
-                setTrioOffset((n) => n + 1);
-              }}
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d={REFRESH} />
-              </svg>
-              <span>{t('journal.otherThree')}</span>
-            </button>
-          )}
         </section>
-        {ai && (
-          <div className="calm-welcome calm-home-lira-quiet" data-calm-lira-context>
-            <button type="button" className="calm-lira-line" onClick={() => requestChat()} data-calm-lira>
-              <span className="calm-lira-face" aria-hidden="true"><CalmLiraFace /></span>
-              <span>
-                <strong>{t('journal.liraName')}</strong>
-                <span>{t('journal.liraLine')}</span>
-              </span>
-            </button>
-          </div>
-        )}
-        </div>
-      </div>
-
-      {visit.memory && (
-        <HomeMemoryCard
-          memory={visit.memory}
-          isPlaying={player.current?.stationuuid === visit.memory.find.stationId && player.isPlaying && !player.pending}
-          busy={memoryBusy}
-          error={memoryError}
-          trackServiceLabel={preferredShortLabel ? t('journal.openTrackInNamed', { service: preferredShortLabel }) : undefined}
-          onListen={() => {
-            void handleMemoryListen();
-          }}
-          onShowOnGlobe={handleMemoryGlobe}
-          onFindTrack={
-            cleanTrackQuery(visit.memory.find.track)
-              ? () =>
-                  openTrackInService(visit.memory!.find.track, {
-                    onOpen: () => reportFindAction(visit.memory!.find, 'service', 'home')
-                  })
-              : undefined
-          }
-        />
       )}
 
-      {latestFind && (
-        <section className="calm-home-personal-row" data-calm-personal>
-          <div className="calm-home-trio-head">
-            <h2>{t('journal.findsTitle')}</h2>
-            <button type="button" className="calm-text" onClick={() => openLibraryTab('tracks')}>
-              <span>{t('journal.findsAll')}</span>
-              <Icon d={ARROW} />
-            </button>
+      {/* BLOCK 5: Radio by country (dark obsidian geography showcase) */}
+      {visit.countryGroups.length > 0 && activeCountryGroup && (
+        <section className="calm-home-geo" data-home-countries aria-label={t('journal.radioByCountry')}>
+          <div className="calm-home-geo-visual">
+            <div className="calm-home-geo-head">
+              <h2>{t('journal.radioByCountry')}</h2>
+              {activeCountryClock && (
+                <span className="calm-home-geo-clock">
+                  {activeCountryClock.approximate ? `~${activeCountryClock.time}` : activeCountryClock.time}
+                </span>
+              )}
+            </div>
+            <svg className="calm-home-map-svg" viewBox="0 0 300 120" aria-hidden="true">
+              <line x1="0" y1="60" x2="300" y2="60" stroke="rgba(255,255,255,0.06)" strokeWidth="0.8" />
+              <line x1="75" y1="0" x2="75" y2="120" stroke="rgba(255,255,255,0.06)" strokeWidth="0.8" />
+              <line x1="150" y1="0" x2="150" y2="120" stroke="rgba(255,255,255,0.06)" strokeWidth="0.8" />
+              <line x1="225" y1="0" x2="225" y2="120" stroke="rgba(255,255,255,0.06)" strokeWidth="0.8" />
+              <path d="M22 22 C36 16, 62 15, 84 22 C92 26, 98 36, 92 44 C82 50, 74 58, 68 68 C62 72, 54 70, 50 62 C44 58, 36 50, 30 40 C20 34, 18 28, 22 22 Z" fill="#2b2d34" />
+              <path d="M78 72 C90 70, 108 78, 114 90 C110 100, 102 112, 92 114 C86 106, 82 94, 78 84 Z" fill="#2b2d34" />
+              <path d="M132 24 C144 20, 158 22, 166 30 C164 40, 154 46, 142 46 C134 44, 128 36, 132 24 Z" fill="#2b2d34" />
+              <path d="M134 52 C148 50, 166 56, 172 68 C168 82, 160 98, 150 102 C142 94, 138 80, 134 68 Z" fill="#2b2d34" />
+              <path d="M168 20 C194 14, 232 16, 258 26 C264 36, 254 50, 240 58 C228 66, 212 68, 198 62 C186 58, 176 50, 168 42 Z" fill="#2b2d34" />
+              <path d="M228 84 C244 80, 260 84, 266 94 C260 104, 244 106, 232 100 Z" fill="#2b2d34" />
+              {visit.countryGroups.map((group) => {
+                const pin = projectPin(group.lat, group.lon);
+                if (!pin) return null;
+                const active = group.key === activeCountryGroup.key;
+                return (
+                  <g key={group.key}>
+                    {active && <circle cx={pin.x} cy={pin.y} r="7.5" fill="var(--geo-pin-accent, #d9381e)" opacity="0.28" />}
+                    <circle
+                      cx={pin.x}
+                      cy={pin.y}
+                      r={active ? 3.8 : 2.5}
+                      fill={active ? 'var(--geo-pin-accent, #d9381e)' : '#dcd8cf'}
+                    />
+                  </g>
+                );
+              })}
+            </svg>
+            <div className="calm-home-country-pills" role="group" aria-label={t('journal.radioByCountry')}>
+              {visit.countryGroups.map((group) => (
+                <button
+                  key={group.key}
+                  type="button"
+                  className={`calm-country-pill${group.key === activeCountryGroup.key ? ' is-active' : ''}`}
+                  aria-pressed={group.key === activeCountryGroup.key}
+                  onClick={() => setSelectedCountry(group.key)}
+                >
+                  {group.label}
+                </button>
+              ))}
+            </div>
           </div>
-          <article className="calm-saved-find" data-home-find={latestFind.id}>
-            <Icon d="M6 3h12v18l-6-4-6 4V3Z" />
-            <div className="calm-saved-find-copy">
-              <strong>{latestFind.track}</strong>
-              <small>
-                {latestFind.stationName}
-                {latestFindSource && (
-                  <>
-                    {' · '}
+
+          <div className="calm-home-geo-side">
+            <div className="calm-home-geo-list">
+              {activeCountryGroup.stations.map((s) => {
+                const name = normalizeStationName(s.name);
+                const genre = exactStationGenreLabel(s, t, locale);
+                const current = listener?.stationuuid === s.stationuuid;
+                const rowPlaying = current && player.isPlaying && !player.pending;
+                return (
+                  <div key={s.stationuuid} className="calm-geo-row">
+                    <button type="button" className="calm-geo-info" onClick={() => openSource(s)}>
+                      <strong>{name}</strong>
+                      {genre && <small>{genre}</small>}
+                    </button>
                     <button
                       type="button"
-                      className="calm-saved-find-source-btn"
-                      onClick={() => {
-                        setSourceFind(latestFind);
-                        setSource(latestFindSource);
-                      }}
+                      className={`calm-geo-play${rowPlaying ? ' is-playing' : ''}`}
+                      aria-label={rowPlaying ? t('common.pause') : t('journal.playStation', { name })}
+                      onClick={() => toggleOrPlay(s, activeCountryGroup.stations, 'home-country')}
                     >
-                      {t('journal.backToSource')}
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        {rowPlaying ? <path d="M7 5h4v14H7V5Zm6 0h4v14h-4V5Z" /> : <path d="M8 5v14l11-7L8 5Z" />}
+                      </svg>
                     </button>
-                  </>
-                )}
-              </small>
+                  </div>
+                );
+              })}
             </div>
             <button
               type="button"
-              className="calm-saved-find-open"
-              data-home-find-open={latestFind.id}
-              onClick={() => openTrackInService(latestFind.track, { onOpen: () => reportFindAction(latestFind, 'service', 'home') })}
+              className="calm-geo-globe-link"
+              onClick={() => {
+                if (activeCountryGroup.stations[0]) setGlobeFocusStationId(activeCountryGroup.stations[0].stationuuid);
+                setActiveSection('globe');
+              }}
             >
-              <span>{preferredShortLabel || t('finds.postcardFind')}</span>
-              <Icon d="M7 17L17 7M9 7h8v8" />
+              <span>{t('journal.openGlobe')}</span>
+              <Icon d={ARROW} />
             </button>
-          </article>
+          </div>
         </section>
       )}
+
+      {/* BLOCK 6: Genres navigator */}
+      <section className="calm-home-section" data-home-genres aria-label={t('journal.genresNav')}>
+        <div className="calm-home-trio-head">
+          <h2>{t('journal.genresNav')}</h2>
+          <button type="button" className="calm-text calm-home-section-link" onClick={openSearchGenres}>
+            <span>{t('journal.genresAll')}</span>
+            <Icon d={ARROW} />
+          </button>
+        </div>
+        <div className="calm-home-genres-grid">
+          {HOME_GENRE_IDS.map((genreId) => {
+            const label = t(`genre.${genreId}`);
+            return (
+              <button
+                key={genreId}
+                type="button"
+                className="calm-home-genre-chip"
+                onClick={() => onSearch(label)}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* BLOCK 7: By decades (tactile frequency scale) */}
+      <section className="calm-home-section" data-home-decades aria-label={t('journal.byDecades')}>
+        <div className="calm-home-trio-head">
+          <h2>{t('journal.byDecades')}</h2>
+          <span className="calm-home-decade-readout">{isRu ? activeDecadeSpec.labelRu : activeDecadeSpec.labelEn}</span>
+        </div>
+        <div className="calm-decades-bar" role="group" aria-label={t('journal.byDecades')}>
+          {DECADES.map((decade) => {
+            const active = decade.id === selectedDecade;
+            return (
+              <button
+                key={decade.id}
+                type="button"
+                className={`calm-decade-key${active ? ' is-active' : ''}`}
+                aria-pressed={active}
+                onClick={() => setSelectedDecade(decade.id)}
+              >
+                {isRu ? decade.labelRu : decade.labelEn}
+              </button>
+            );
+          })}
+        </div>
+        {decadeStations.length > 0 ? (
+          <div className="calm-decade-strip">
+            {decadeStations.map((s) => {
+              const name = normalizeStationName(s.name);
+              const meta = [localizedCountry(s, locale), exactStationGenreLabel(s, t, locale)].filter(Boolean).join(' · ');
+              const current = listener?.stationuuid === s.stationuuid;
+              const rowPlaying = current && player.isPlaying && !player.pending;
+              return (
+                <div key={s.stationuuid} className="calm-decade-item">
+                  <button type="button" className="calm-decade-info" onClick={() => openSource(s)}>
+                    <strong>{name}</strong>
+                    {meta && <small>{meta}</small>}
+                  </button>
+                  <button
+                    type="button"
+                    className={`calm-trio-play${rowPlaying ? ' is-playing' : ''}`}
+                    aria-label={rowPlaying ? t('common.pause') : t('journal.playStation', { name })}
+                    onClick={() => toggleOrPlay(s, decadeStations, 'home-decade')}
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      {rowPlaying ? <path d="M7 5h4v14H7V5Zm6 0h4v14h-4V5Z" /> : <path d="M8 5v14l11-7L8 5Z" />}
+                    </svg>
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <p className="calm-decade-empty">
+            {t('journal.decadeEmpty', { decade: isRu ? activeDecadeSpec.labelRu : activeDecadeSpec.labelEn })}
+          </p>
+        )}
+        {decadeStations.length < 3 && (
+          <button
+            type="button"
+            className="calm-home-other-three calm-decade-search-btn"
+            onClick={() => onSearch(activeDecadeSpec.query)}
+          >
+            <span>{t('journal.searchDecade', { decade: isRu ? activeDecadeSpec.labelRu : activeDecadeSpec.labelEn })}</span>
+            <Icon d={ARROW} />
+          </button>
+        )}
+      </section>
+
+      {/* BLOCK 8 + 9: Finds memory & Lira editorial recommendations */}
+      <div className={`calm-home-lower-pair${(visit.memory || latestFind) && ai && visit.liraPicks.length ? ' is-split' : ''}`}>
+        {visit.memory && (
+          <HomeMemoryCard
+            memory={visit.memory}
+            isPlaying={player.current?.stationuuid === visit.memory.find.stationId && player.isPlaying && !player.pending}
+            busy={memoryBusy}
+            error={memoryError}
+            trackServiceLabel={preferredShortLabel ? t('journal.openTrackInNamed', { service: preferredShortLabel }) : undefined}
+            onListen={() => {
+              void handleMemoryListen();
+            }}
+            onShowOnGlobe={handleMemoryGlobe}
+            onFindTrack={
+              cleanTrackQuery(visit.memory.find.track)
+                ? () =>
+                    openTrackInService(visit.memory!.find.track, {
+                      onOpen: () => reportFindAction(visit.memory!.find, 'service', 'home')
+                    })
+                : undefined
+            }
+          />
+        )}
+
+        {latestFind && (
+          <section className="calm-home-personal-row" data-calm-personal>
+            <div className="calm-home-trio-head">
+              <h2>{t('journal.findsTitle')}</h2>
+              <button type="button" className="calm-text calm-home-section-link" onClick={() => openLibraryTab('tracks')}>
+                <span>{t('journal.findsAll')}</span>
+                <Icon d={ARROW} />
+              </button>
+            </div>
+            <article className="calm-saved-find" data-home-find={latestFind.id}>
+              <Icon d="M6 3h12v18l-6-4-6 4V3Z" />
+              <div className="calm-saved-find-copy">
+                <strong>{latestFind.track}</strong>
+                <small>
+                  {latestFind.stationName}
+                  {latestFindSource && (
+                    <>
+                      {' · '}
+                      <button
+                        type="button"
+                        className="calm-saved-find-source-btn"
+                        onClick={() => {
+                          setSourceFind(latestFind);
+                          setSource(latestFindSource);
+                        }}
+                      >
+                        {t('journal.backToSource')}
+                      </button>
+                    </>
+                  )}
+                </small>
+              </div>
+              <button
+                type="button"
+                className="calm-saved-find-open"
+                data-home-find-open={latestFind.id}
+                onClick={() => openTrackInService(latestFind.track, { onOpen: () => reportFindAction(latestFind, 'service', 'home') })}
+              >
+                <span>{preferredShortLabel || t('finds.postcardFind')}</span>
+                <Icon d="M7 17L17 7M9 7h8v8" />
+              </button>
+            </article>
+          </section>
+        )}
+
+        {ai && visit.liraPicks.length > 0 && (
+          <section className="calm-home-section calm-home-lira-picks" data-home-lira-picks aria-label={t('journal.liraPicksTitle')}>
+            <div className="calm-home-trio-head">
+              <h2>{t('journal.liraPicksTitle')}</h2>
+              <button type="button" className="calm-text calm-home-section-link" onClick={() => requestChat()}>
+                <span>{t('journal.liraOpenChat')}</span>
+                <Icon d={ARROW} />
+              </button>
+            </div>
+            <div className="calm-lira-picks-list">
+              {visit.liraPicks.map((s) => {
+                const name = normalizeStationName(s.name);
+                const meta = [localizedCountry(s, locale), exactStationGenreLabel(s, t, locale)].filter(Boolean).join(' · ');
+                const current = listener?.stationuuid === s.stationuuid;
+                const rowPlaying = current && player.isPlaying && !player.pending;
+                return (
+                  <div key={s.stationuuid} className="calm-lira-pick-row">
+                    <button type="button" className="calm-geo-info" onClick={() => openSource(s)}>
+                      <strong>{name}</strong>
+                      {meta && <small>{meta}</small>}
+                    </button>
+                    <button
+                      type="button"
+                      className={`calm-trio-play${rowPlaying ? ' is-playing' : ''}`}
+                      aria-label={rowPlaying ? t('common.pause') : t('journal.playStation', { name })}
+                      onClick={() => toggleOrPlay(s, visit.liraPicks, 'home-lira-picks')}
+                    >
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        {rowPlaying ? <path d="M7 5h4v14H7V5Zm6 0h4v14h-4V5Z" /> : <path d="M8 5v14l11-7L8 5Z" />}
+                      </svg>
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="calm-lira-prompts">
+              <button
+                type="button"
+                className="calm-lira-prompt-chip"
+                onClick={() => requestChat(t('journal.liraSimilarPrompt', { name: normalizeStationName(offer.name) }), offer)}
+              >
+                {t('journal.liraSimilarPrompt', { name: normalizeStationName(offer.name) })}
+              </button>
+              {offerCountry && (
+                <button
+                  type="button"
+                  className="calm-lira-prompt-chip"
+                  onClick={() => requestChat(t('journal.liraCountryPrompt', { country: offerCountry }))}
+                >
+                  {t('journal.liraCountryPrompt', { country: offerCountry })}
+                </button>
+              )}
+              <button
+                type="button"
+                className="calm-lira-prompt-chip"
+                onClick={() => requestChat(t('journal.liraSurprisePrompt'))}
+              >
+                {t('journal.liraSurprisePrompt')}
+              </button>
+            </div>
+          </section>
+        )}
+      </div>
     </div>
   );
 }

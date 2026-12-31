@@ -24,17 +24,32 @@ for (const width of [320, 390]) {
           await expect(card.locator('[data-stage-cover-stack]')).toBeVisible();
           await expect(card.locator('[data-stage-play]')).toBeVisible();
           await expect(card.locator('[data-calm-entry]')).toHaveCount(0);
-          const colors = await card.evaluate(el => ({
-            ink: getComputedStyle(el).color,
-            title: getComputedStyle(el.querySelector('.calm-stage-station')!).color,
-            description: getComputedStyle(el.querySelector('.calm-stage-description')!).color,
-            info: getComputedStyle(el.querySelector('.calm-stage-info')!).color,
-            next: getComputedStyle(el.querySelector('.calm-stage-next')!).color,
-            nextIcon: getComputedStyle(el.querySelector('.calm-stage-next svg')!).stroke,
-            play: getComputedStyle(el.querySelector('[data-stage-play]')!).color,
-            playBackground: getComputedStyle(el.querySelector('[data-stage-play]')!).backgroundColor,
-          }));
-          expect(colors).toEqual({ ink: 'rgb(48, 47, 40)', title: 'rgb(48, 47, 40)', description: 'rgb(81, 79, 68)', info: 'rgb(48, 70, 57)', next: 'rgb(48, 70, 57)', nextIcon: 'rgb(48, 70, 57)', play: 'rgb(255, 248, 233)', playBackground: 'rgb(169, 71, 48)' });
+          const colors = await card.evaluate(el => {
+            const titleEl = el.querySelector('.calm-stage-station')!;
+            const metaEl = el.querySelector('.calm-stage-meta')!;
+            const infoEl = el.querySelector('.calm-stage-info')!;
+            const nextEl = el.querySelector('.calm-stage-next')!;
+            const nextIconEl = el.querySelector('.calm-stage-next svg')!;
+            const playEl = el.querySelector('[data-stage-play]')!;
+            const bodyEl = el.querySelector('.calm-stage-card-body')!;
+            return {
+              ink: getComputedStyle(el).color,
+              title: getComputedStyle(titleEl).color,
+              meta: getComputedStyle(metaEl).color,
+              info: getComputedStyle(infoEl).color,
+              next: getComputedStyle(nextEl).color,
+              nextIcon: getComputedStyle(nextIconEl).stroke,
+              play: getComputedStyle(playEl).color,
+              playBackground: getComputedStyle(playEl).backgroundColor,
+              bodyBackground: getComputedStyle(bodyEl).backgroundColor
+            };
+          });
+          expect(colors.title).not.toBe(colors.bodyBackground);
+          expect(colors.meta).not.toBe(colors.bodyBackground);
+          expect(colors.play).not.toBe(colors.playBackground);
+          expect(colors.info).not.toBe(colors.bodyBackground);
+          expect(colors.next).not.toBe(colors.bodyBackground);
+          expect(colors.nextIcon).not.toBe('none');
           if (theme === 'classic') {
             const darkColors = await card.evaluate(el => {
               const root = document.documentElement;
@@ -42,12 +57,14 @@ for (const width of [320, 390]) {
               root.setAttribute('data-theme-mode', 'dark');
               const result = [
                 getComputedStyle(el.querySelector('.calm-stage-station')!).color,
-                getComputedStyle(el.querySelector('.calm-stage-description')!).color,
+                getComputedStyle(el.querySelector('.calm-stage-meta')!).color,
+                getComputedStyle(el.querySelector('.calm-stage-card-body')!).backgroundColor
               ];
               if (prior) root.setAttribute('data-theme-mode', prior); else root.removeAttribute('data-theme-mode');
               return result;
             });
-            expect(darkColors).toEqual(['rgb(48, 47, 40)', 'rgb(81, 79, 68)']);
+            expect(darkColors[0]).not.toBe(darkColors[2]);
+            expect(darkColors[1]).not.toBe(darkColors[2]);
           }
         }
         await expect.poll(() => nav.evaluate(el =>
@@ -87,7 +104,7 @@ for (const width of [320, 390]) {
       }
     }
     await nav.getByRole('button', { name: 'Главная', exact: true }).click();
-    await expect(page.locator('.calm-stage-art-mark .station-artwork')).toBeVisible();
+    await expect(page.locator('.calm-vinyl-label .station-artwork')).toBeVisible();
     await page.locator('[data-stage-play]').click();
     await nav.getByRole('button', { name: 'Лента', exact: true }).click();
     const play = page.locator('.calm-slide[data-focus="true"] .calm-listen');

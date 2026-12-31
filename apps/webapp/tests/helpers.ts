@@ -6,7 +6,7 @@ export const openLibraryCategory = async (page: Page, tab: 'favorites' | 'queue'
   const home = page.locator('[data-library-home]');
   if (await home.isVisible()) {
     const destinations = {
-      favorites: '.library-preview-favorites .library-preview-section-head button',
+      favorites: '.library-preview-favorites .library-preview-section-head button, button.library-preview-favorites',
       queue: '.library-preview-queue',
       recent: '.library-preview-recent',
       tracks: '.library-preview-find',

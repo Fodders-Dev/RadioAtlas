@@ -15,18 +15,25 @@ const BROKEN_ARTWORK_URLS = new Set<string>();
 const LOADED_ARTWORK_URLS = new Set<string>();
 
 const editorialPalettes = [
-  { paper: '#d9aa91', ink: '#34251f', motif: '#70483a' }, // terracotta
-  { paper: '#aebba5', ink: '#202c22', motif: '#52634e' }, // sage
-  { paper: '#d6bd83', ink: '#332b1b', motif: '#77643a' }, // ochre
-  { paper: '#aab8c2', ink: '#202a31', motif: '#52616d' }, // slate
-  { paper: '#beaaba', ink: '#302631', motif: '#6c536a' } // plum
+  { paper: '#1b1d20', ink: '#f5f2eb', motif: '#f5f2eb' }, // obsidian
+  { paper: '#b4331d', ink: '#fff5ef', motif: '#fff5ef' }, // vermilion
+  { paper: '#213746', ink: '#f0f4f7', motif: '#f0f4f7' }, // slate blue
+  { paper: '#284032', ink: '#eff5f0', motif: '#eff5f0' }, // forest pine
+  { paper: '#4c3726', ink: '#f6efe6', motif: '#f6efe6' } // espresso
 ] as const;
 
-const toInitial = (value?: string) => {
+const toMonogram = (value?: string) => {
   const cleaned = (value || '').trim();
   if (!cleaned) return '?';
-  const letter = Array.from(cleaned).find((char) => /\p{L}|\p{N}/u.test(char));
-  return (letter || cleaned[0] || '?').toUpperCase();
+  const words = cleaned
+    .split(/[\s\-_/·.]+/)
+    .map((word) => Array.from(word).filter((char) => /\p{L}|\p{N}/u.test(char)).join(''))
+    .filter(Boolean);
+  if (words.length >= 2) {
+    return `${Array.from(words[0])[0]}${Array.from(words[1])[0]}`.toUpperCase();
+  }
+  const compact = words[0] || cleaned;
+  return Array.from(compact).slice(0, 2).join('').toUpperCase() || '?';
 };
 
 export const StationArtwork = ({
@@ -52,7 +59,7 @@ export const StationArtwork = ({
   const showImage = Boolean(imageSrc);
   const imageLoaded = showImage && (loadedSrc === imageSrc || LOADED_ARTWORK_URLS.has(imageSrc));
   const artworkSource = selectedArtwork?.kind || 'generated';
-  const initial = toInitial(station?.name);
+  const initial = toMonogram(station?.name);
   const palette = useMemo(() => {
     const seed =
       station?.stationuuid?.trim() ||
