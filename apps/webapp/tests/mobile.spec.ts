@@ -2368,7 +2368,7 @@ test('mobile settings opens Theme Studio and applies bundled themes', async ({ p
   await expect(page.locator('[data-home-feed-entry]')).toBeVisible();
 
   await page.locator('.mobile-settings-trigger').click();
-  await page.getByRole('button', { name: /Open Theme Studio|Открыть Theme Studio/ }).click();
+  await page.locator('[data-settings-theme-open]').click();
   await expect(page.locator('[data-theme-studio]')).toBeVisible();
   await expect(page.locator('[data-theme-card]')).toHaveCount(DEFAULT_RADIOATLAS_THEMES.length);
 
@@ -2401,7 +2401,7 @@ test('mobile Theme Studio builder saves and applies a local theme', async ({ pag
   await expect(page.locator('[data-home-feed-entry]')).toBeVisible();
 
   await page.locator('.mobile-settings-trigger').click();
-  await page.getByRole('button', { name: /Open Theme Studio|Открыть Theme Studio/ }).click();
+  await page.locator('[data-settings-theme-open]').click();
   await page.getByLabel(/Name|Название/).fill('Codex Local');
   await page.locator('[data-theme-builder-hue]').evaluate((node) => {
     const input = node as HTMLInputElement;

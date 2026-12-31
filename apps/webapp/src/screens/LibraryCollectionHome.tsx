@@ -118,6 +118,7 @@ export const LibraryCollectionHome = (props: Props) => {
   const firstFilled = collections.find((collection) => collection.stationIds.some((id) => stationFor(id)));
   const firstFilledStations = firstFilled?.stationIds.map(stationFor).filter(Boolean) as StationLite[] | undefined;
   const recentFind = finds[0];
+  const completelyEmpty = !recentFind && !collections.length && !favorites.length && queueCount === 0;
 
   return (
     <div className={`library-preview${search.trim() ? ' library-preview-searching' : ''}${recentFind && !createOpen && !search.trim() ? ' library-preview-has-postcard' : ''}${!recentFind && !collections.length && !createOpen && !search.trim() ? ' library-preview-first-find' : ''}${collections.length ? ' library-preview-has-collections' : ''}`} data-library-home>
@@ -171,25 +172,21 @@ export const LibraryCollectionHome = (props: Props) => {
         {recentFind && !createOpen ? <FindPostcard key={recentFind.id} find={recentFind} station={stationFor(recentFind.stationId)} total={finds.length} onBrowse={() => onBrowse('tracks')} /> : null}
         {!recentFind && !collections.length && !createOpen ? (
           <section className="library-first-find-card" aria-labelledby="library-first-find-title" data-find-empty-postcard>
-            <svg className="library-first-find-art" viewBox="0 0 340 190" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-              <rect width="340" height="190" fill="#d8c796" />
-              <circle cx="170" cy="67" r="43" fill="#bc744f" />
-              <circle cx="170" cy="67" r="38" fill="#e0b965" />
-              <circle cx="170" cy="67" r="4" fill="#3c382d" />
-              <path d="M0 116 61 72l47 37 64-70 48 53 48-30 72 62v66H0Z" fill="#a3a483" />
-              <path d="M0 139q62-45 125-4t123-5q52-32 92-4v64H0Z" fill="#647663" />
-              <path d="M0 159q75-31 145 0t195-7v38H0Z" fill="#a75f48" />
-              <path d="M0 120h340M0 132h340M0 145h340M0 159h340" stroke="#3c382d" strokeOpacity=".18" />
-            </svg>
             <div className="library-first-find-copy">
               <span className="library-preview-overline">{labels.finds}</span>
               <h2 id="library-first-find-title">{t('finds.firstFindTitle')}</h2>
               <p>{t('finds.firstFindHint')}</p>
               <div className="library-first-find-actions">
-                <button className="library-preview-find" type="button" onClick={() => onBrowse('tracks')}>
-                  <span>{t('journal.findsAll')}</span><strong aria-hidden="true">→</strong>
+                <button className="library-preview-primary" type="button" onClick={onSearchCatalog}>
+                  {t('library.emptyFindStation')}
+                </button>
+                <button className="library-preview-create" type="button" onClick={onCreate}>
+                  ＋ {labels.create}
                 </button>
               </div>
+              <button className="library-preview-find library-first-find-all" type="button" onClick={() => onBrowse('tracks')}>
+                <span>{t('journal.findsAll')}</span><strong aria-hidden="true">→</strong>
+              </button>
             </div>
           </section>
         ) : null}
@@ -218,6 +215,13 @@ export const LibraryCollectionHome = (props: Props) => {
             })}
           </section>
         </div> : null}
+        {completelyEmpty ? (
+          <nav className="library-empty-links" aria-label={labels.title}>
+            <button type="button" onClick={() => onBrowse('favorites')}>{labels.favorites}</button>
+            <button type="button" onClick={() => onBrowse('recent')}>{labels.recent}</button>
+            <button type="button" onClick={() => onBrowse('queue')}>{labels.queue}</button>
+          </nav>
+        ) : (
         <div className="library-preview-support-row">
           <section className="library-preview-favorites">
             <div className="library-preview-section-head"><h2>{labels.favorites}</h2><button type="button" onClick={() => onBrowse('favorites')}>{labels.all}</button></div>
@@ -233,6 +237,7 @@ export const LibraryCollectionHome = (props: Props) => {
           </button> : null}
           {!recentFind && !collections.length && !createOpen ? <button className="library-preview-create" type="button" onClick={onCreate}>＋ {labels.create}</button> : null}
         </div>
+        )}
         {collections.length || recentFind ? <button className="library-preview-create" type="button" onClick={onCreate}>＋ {labels.create}</button> : null}
         {onOpenPassport ? (
           <button

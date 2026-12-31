@@ -32,44 +32,86 @@
 .theme-studio-preview-card {
   position: relative;
   display: grid;
-  align-content: end;
-  gap: 8px;
-  min-height: 184px;
-  max-width: 360px;
+  grid-template-columns: 76px minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  min-height: 120px;
+  max-width: 400px;
   padding: 16px;
-  border: 1px solid rgba(245, 250, 255, 0.18);
-  border-radius: 16px;
-  background: rgba(5, 10, 18, 0.44);
-  box-shadow: 0 22px 48px rgba(3, 10, 20, 0.22);
-  /* P2-2a: trimmed from 20px — this sits inside the already-blurred sheet card. */
+  border: 1px solid rgba(245, 250, 255, 0.22);
+  border-radius: 18px;
+  background: color-mix(in srgb, rgba(8, 12, 20, 0.56) 72%, var(--theme-studio-bg) 28%);
+  box-shadow: 0 22px 48px rgba(3, 10, 20, 0.24);
   -webkit-backdrop-filter: blur(14px) saturate(150%);
   backdrop-filter: blur(14px) saturate(150%);
 }
 
+.theme-studio-preview-disc {
+  position: relative;
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background:
+    conic-gradient(from 40deg, transparent 0 18%, rgba(255, 255, 255, 0.14) 24%, transparent 32% 68%, rgba(255, 255, 255, 0.1) 75%, transparent 82%),
+    repeating-radial-gradient(circle, #181615 0 2px, #24211f 3px 4px);
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.42), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+.theme-studio-preview-disc i {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 35%, color-mix(in srgb, var(--theme-studio-accent) 78%, white 22%), var(--theme-studio-accent-2));
+  box-shadow: 0 0 0 2px rgba(20, 18, 16, 0.9);
+  display: grid;
+  place-items: center;
+}
+
+.theme-studio-preview-disc i::after {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #141210;
+}
+
+.theme-studio-preview-body {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
 .theme-studio-preview-card span,
 .theme-studio-preview-card small {
-  color: rgba(245, 251, 255, 0.7);
+  color: rgba(245, 251, 255, 0.78);
   font-size: 12px;
 }
 
 .theme-studio-preview-card strong {
   color: #fff;
-  font-size: 22px;
-  line-height: 1.05;
+  font-size: 19px;
+  line-height: 1.1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .theme-studio-preview-play {
   display: inline-grid;
   place-items: center;
-  width: min(190px, 100%);
-  margin-top: 4px;
+  justify-self: start;
+  width: auto;
+  margin-top: 6px;
   border: none;
   border-radius: 999px;
-  padding: 10px 14px;
+  padding: 8px 16px;
   background:
     linear-gradient(135deg, color-mix(in srgb, var(--theme-studio-accent) 88%, white 12%), color-mix(in srgb, var(--theme-studio-accent-2) 82%, white 18%));
-  color: rgba(5, 10, 18, 0.92);
-  font-weight: 900;
+  color: rgba(5, 10, 18, 0.94);
+  font-size: 12px;
+  font-weight: 800;
 }
 
 .theme-studio-section {

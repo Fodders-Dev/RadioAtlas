@@ -114,7 +114,7 @@ test.describe('dialog keyboard a11y', () => {
   test('Theme builder sub-sheet: focus trap, Escape, and focus restoration', async ({ page }) => {
     await page.goto('/');
     await page.locator('.mobile-settings-trigger').click();
-    await page.getByRole('button', { name: /Open Theme Studio|Открыть Theme Studio/ }).click();
+    await page.locator('[data-settings-theme-open]').click();
     await page.locator('[data-theme-builder-background-source]').selectOption('__custom__');
 
     const trigger = page.locator('.theme-builder-gradient-trigger');

@@ -315,15 +315,17 @@ export const ChatSheet = ({ open, onClose, prompt }: ChatSheetProps) => {
   useEffect(() => {
     if (welcomeVisible) promptSeedRef.current += 1;
   }, [welcomeVisible]);
+  const contextCountry = contextStation?.country ? localizedCountry(contextStation, locale) : undefined;
   const quickPrompts = useMemo(
     () =>
       pickChatPrompts({
         seed: promptSeedRef.current,
         hour: new Date().getHours(),
         station: contextStation?.name?.trim() || undefined,
-        track: contextTrack?.trim() || undefined
+        track: contextTrack?.trim() || undefined,
+        country: contextCountry || undefined
       }),
-    [welcomeVisible, contextStation?.stationuuid, contextStation?.name, contextTrack]
+    [welcomeVisible, contextStation?.stationuuid, contextStation?.name, contextTrack, contextCountry]
   );
   // Under the calm preview Лира is a SECTION, not a modal: the nav and the mini
   // player stay reachable, so nothing traps focus or inerts the shell.
@@ -352,7 +354,7 @@ export const ChatSheet = ({ open, onClose, prompt }: ChatSheetProps) => {
       station,
       note: station.stationuuid === onAirStation?.stationuuid
         ? t(player.isPlaying && station.stationuuid === player.current?.stationuuid ? 'journal.liraOnAir' : 'mapExplorer.selected')
-        : t('journal.liraPicks')
+        : ''
     }));
   }, [onAirStation, player.current?.stationuuid, player.isPlaying, catalogPool, t]);
   // One send control, placed inside the capsule under calm (the mock's
@@ -815,7 +817,7 @@ export const ChatSheet = ({ open, onClose, prompt }: ChatSheetProps) => {
                   </div>
                 </div>
               ) : null}
-              <p>{openingLine}</p>
+              {!openingCards.length ? <p>{openingLine}</p> : null}
               {openingCards.length ? (
                 <div className="chat-station-list">
                   {openingCards.map((card) => (
@@ -832,7 +834,7 @@ export const ChatSheet = ({ open, onClose, prompt }: ChatSheetProps) => {
                       >
                         <StationArtwork station={card.station} size="sm" className="chat-station-art" />
                         <span className="chat-station-copy">
-                          <small className="chat-station-note">{card.note}</small>
+                          {card.note ? <small className="chat-station-note">{card.note}</small> : null}
                           <strong>{normalizeStationName(card.station.name)}</strong>
                           <small>
                             {[
@@ -885,7 +887,7 @@ export const ChatSheet = ({ open, onClose, prompt }: ChatSheetProps) => {
                     <span className="chat-prompt-icon" aria-hidden="true">
                       <svg viewBox="0 0 24 24"><path d={prompt.path} /></svg>
                     </span>
-                    <span>{t(prompt.labelKey)}</span>
+                    <span>{t(prompt.labelKey, prompt.labelParams)}</span>
                   </button>
                 ))}
               </div>
@@ -1086,7 +1088,7 @@ export const ChatSheet = ({ open, onClose, prompt }: ChatSheetProps) => {
                   void send(t(prompt.queryKey, prompt.params));
                 }}
               >
-                {t(prompt.labelKey)}
+                {t(prompt.labelKey, prompt.labelParams)}
               </button>
             ))}
           </div>

@@ -121,10 +121,15 @@ export const ThemeStudioSheet = ({ open, onClose }: ThemeStudioSheetProps) => {
             style={themeStyle(activeTheme, getAssetUrl)}
           >
             <div className="theme-studio-preview-card">
-              <span>{t('theme.current')}</span>
-              <strong>{activeTheme.name}</strong>
-              <small>{t('theme.previewStation')}</small>
-              <span className="theme-studio-preview-play">{t('common.play')}</span>
+              <div className="theme-studio-preview-disc" aria-hidden="true">
+                <i />
+              </div>
+              <div className="theme-studio-preview-body">
+                <span>{t('theme.current')} · {activeTheme.name}</span>
+                <strong>{t('theme.previewStationTitle')}</strong>
+                <small>{t('theme.previewStationMeta')}</small>
+                <span className="theme-studio-preview-play">▶ {t('common.play')}</span>
+              </div>
             </div>
           </section>
         ) : null}

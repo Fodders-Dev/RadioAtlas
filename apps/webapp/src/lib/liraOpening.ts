@@ -21,7 +21,8 @@ export const liraOpeningPieces = (
   });
 
 // Keep the listener's current source, including spoken radio. New offers lead
-// with known music; untagged sources are a fallback, never invented genres.
+// with known music from distinct genre families; untagged sources are a
+// fallback, never invented genres.
 export const liraOpeningStations = (current: StationLite | null, pool: StationLite[]): StationLite[] => {
   const result = current ? [current] : [];
   const music: StationLite[] = [], unknown: StationLite[] = [];
@@ -31,9 +32,27 @@ export const liraOpeningStations = (current: StationLite | null, pool: StationLi
     if (!genre) unknown.push(station);
     else if (genreFamilyOfSlug(genre) !== 'talk') music.push(station);
   }
+  const target = current ? 3 : 2;
+  const seenFamilies = new Set<string>();
+  const addStation = (station: StationLite) => {
+    if (result.length >= target) return;
+    if (result.some((item) => item.stationuuid === station.stationuuid)) return;
+    result.push(station);
+  };
+  // Pass 1: prefer one station per genre family so suggestions feel varied.
+  for (const station of music) {
+    if (result.length >= target) break;
+    if (result.some((item) => item.stationuuid === station.stationuuid)) continue;
+    const genre = stationGenreSlug({ ...station, name: '' });
+    const family = genre ? genreFamilyOfSlug(genre) : null;
+    if (family && seenFamilies.has(family)) continue;
+    if (family) seenFamilies.add(family);
+    addStation(station);
+  }
+  // Pass 2: fill remaining slots if the pool shares a single genre family.
   for (const station of [...music, ...unknown]) {
-    if (result.length >= (current ? 3 : 2)) break;
-    if (!result.some(item => item.stationuuid === station.stationuuid)) result.push(station);
+    if (result.length >= target) break;
+    addStation(station);
   }
   return result;
 };

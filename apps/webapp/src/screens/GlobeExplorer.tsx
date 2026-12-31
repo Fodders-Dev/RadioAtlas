@@ -4,6 +4,7 @@ import { useCatalog } from '../state/CatalogContext';
 import { useLibrary, usePlayback, useShell } from '../state/RadioContext';
 import { useLocale } from '../state/LocaleContext';
 import { isAiAssistantEnabled } from '../lib/aiChat';
+import { localizedCountry } from '../lib/countryName';
 import { resolveNowPlayingTrust } from '../lib/trackTrust';
 import { formatCountryLabel, normalizeStationName, stationLocation } from '../lib/stationUtils';
 import { stationGenreSlug } from '../lib/stationGenre';
@@ -627,7 +628,7 @@ export const GlobeExplorer = () => {
           : country
             ? formatCountryLabel(country)
             : t('mapExplorer.title');
-  const switchLabel = moved || scope !== 'country' ? t('mapExplorer.countries') : country ? formatCountryLabel(country) : t('mapExplorer.countries');
+  const switchLabel = moved || scope !== 'country' ? t('mapExplorer.countries') : country ? (localizedCountry({ country }, locale) || formatCountryLabel(country)) : t('mapExplorer.countries');
   const genreSlug = selectedStation ? stationGenreSlug(selectedStation) : null;
   const handleSurprise = useCallback(() => {
     if (!points || points.length === 0) return;
@@ -882,7 +883,7 @@ export const GlobeExplorer = () => {
             {t('mapExplorer.stationsMode')}
           </button>
           <button className="explorer-mode-option" type="button" data-atlas-mode="personal" aria-pressed={isPersonalMode} onClick={() => setAtlasMode(true)}>
-            {t('mapExplorer.personalMode')} <span>{trackHistory.length}</span>
+            {t('mapExplorer.personalMode')}{trackHistory.length > 0 ? <> <span>{trackHistory.length}</span></> : null}
           </button>
           {isPersonalMode ? (
             <button className="explorer-mode-toggle" type="button" data-panel-toggle aria-expanded={expanded} aria-label={expanded ? t('mapExplorer.personalCollapse') : t('mapExplorer.personalExpand')} title={expanded ? t('mapExplorer.personalCollapse') : t('mapExplorer.personalExpand')} onClick={() => setPanelSize(panelSize === 'expanded' ? 'normal' : 'expanded')}>
@@ -1074,7 +1075,7 @@ export const GlobeExplorer = () => {
                   data-unlocated-list
                 >
                   <Icon name="list" />
-                  <span>{`${t('mapExplorer.unlocatedAction')} (+${unlocatedHere})`}</span>
+                  <span>{t('mapExplorer.unlocatedMore', { count: unlocatedHere })}</span>
                 </button>
               ) : null}
               {areaIds || scope === 'world' ? (
@@ -1097,6 +1098,12 @@ export const GlobeExplorer = () => {
               {listReady && results.length === 0 ? (
                 <div className="explorer-empty">
                   {unlocatedHere === 0 ? <p>{t('mapExplorer.empty')}</p> : null}
+                  {genre ? (
+                    <button className="explorer-text" type="button" onClick={() => chooseGenre(null)}>
+                      <Icon name="close" />
+                      <span>{t('mapExplorer.clearGenreFilter')}</span>
+                    </button>
+                  ) : null}
                   {query.trim() ? (
                     <button className="explorer-text" type="button" onClick={searchCatalogue}>
                       <Icon name="search" />

@@ -21,6 +21,7 @@ export type ChatPromptSpec = {
   /** Stable id — also the React key, so rotation never reuses a key. */
   id: string;
   labelKey: string;
+  labelParams?: Record<string, string>;
   queryKey: string;
   /** Interpolation for the query, e.g. the station name. */
   params?: Record<string, string>;
@@ -43,7 +44,7 @@ const ICON = {
 } as const;
 
 /** Asked ABOUT the thing currently on air — only offered when it exists. */
-const contextPrompts = (station?: string, track?: string): ChatPromptSpec[] => {
+const contextPrompts = (station?: string, track?: string, country?: string): ChatPromptSpec[] => {
   const out: ChatPromptSpec[] = [];
   if (track) {
     out.push({
@@ -70,6 +71,16 @@ const contextPrompts = (station?: string, track?: string): ChatPromptSpec[] => {
       path: ICON.vinyl
     });
   }
+  if (country) {
+    out.push({
+      id: 'ctx-country',
+      labelKey: 'chat.promptMoreFromCountry',
+      labelParams: { country },
+      queryKey: 'chat.promptMoreFromCountryQuery',
+      params: { country },
+      path: ICON.globe
+    });
+  }
   return out;
 };
 
@@ -91,13 +102,12 @@ const TIME_PROMPTS: Record<TimeBucket, ChatPromptSpec> = {
 
 /** Everything else, rotated through so repeat visits are not identical. */
 const POOL: ChatPromptSpec[] = [
-  { id: 'lofi', labelKey: 'chat.promptLofi', queryKey: 'chat.promptLofiQuery', path: ICON.headphones },
-  { id: 'tokyo', labelKey: 'chat.promptTokyo', queryKey: 'chat.promptTokyoQuery', path: ICON.tower },
-  { id: 'energy', labelKey: 'chat.promptEnergy', queryKey: 'chat.promptEnergyQuery', path: ICON.bolt },
-  { id: 'road', labelKey: 'chat.promptRoad', queryKey: 'chat.promptRoadQuery', path: ICON.road },
+  { id: 'genre', labelKey: 'chat.promptByGenre', queryKey: 'chat.promptByGenreQuery', path: ICON.vinyl },
   { id: 'faraway', labelKey: 'chat.promptFaraway', queryKey: 'chat.promptFarawayQuery', path: ICON.globe },
+  { id: 'road', labelKey: 'chat.promptRoad', queryKey: 'chat.promptRoadQuery', path: ICON.road },
   { id: 'surprise', labelKey: 'chat.promptSurprise', queryKey: 'chat.promptSurpriseQuery', path: ICON.spark },
-  { id: 'retro', labelKey: 'chat.promptRetro', queryKey: 'chat.promptRetroQuery', path: ICON.vinyl }
+  { id: 'energy', labelKey: 'chat.promptEnergy', queryKey: 'chat.promptEnergyQuery', path: ICON.bolt },
+  { id: 'retro', labelKey: 'chat.promptRetro', queryKey: 'chat.promptRetroQuery', path: ICON.headphones }
 ];
 
 export const CHAT_PROMPT_COUNT = 4;
@@ -110,12 +120,14 @@ export const pickChatPrompts = ({
   seed,
   hour,
   station,
-  track
+  track,
+  country
 }: {
   seed: number;
   hour: number;
   station?: string;
   track?: string;
+  country?: string;
 }): ChatPromptSpec[] => {
   const chosen: ChatPromptSpec[] = [];
   const seen = new Set<string>();
@@ -125,8 +137,8 @@ export const pickChatPrompts = ({
     chosen.push(prompt);
   };
 
-  // Context first — but at most two, so the chips never become a single topic.
-  const context = contextPrompts(station, track);
+  // Context first — keep the station prompt and up to one companion chip.
+  const context = contextPrompts(station, track, country);
   const contextSlots = Math.min(2, context.length);
   for (let i = 0; i < contextSlots; i += 1) {
     take(context[(seed + i) % context.length]);

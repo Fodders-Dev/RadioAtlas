@@ -58,6 +58,7 @@ export type CalmFeedCardProps = {
     lira: string; tools: string; volume: string; place: string; nowPlaying: string; lastFind: string; noTrack: string; startToCatch: string;
     railStation: string; railTrack: string; railVolume: string; railLira: string; railMore: string;
     onAir: string; pausedStatus: string; idleStatus: string; connecting: string; failed: string;
+    resume: string; retry: string;
     prev: string; next: string; timer: string; collapse: string; hint: string; liveMusic: string; queueEnd: string; queueContinue: string;
     sceneWords: Record<GenreFamily | 'unknown', string>;
   };
@@ -116,10 +117,19 @@ export const CalmFeedCard = ({
     : country || stationLocation(station, '');
   const family = stationGenreFamily(station);
   const kind = sceneKindOf(family);
-  const word = labels.sceneWords[family ?? 'unknown'];
   const tab = active ? undefined : -1;
   const statusText =
     status === 'playing' ? labels.onAir : status === 'paused' ? labels.pausedStatus : status === 'connecting' ? labels.connecting : status === 'error' ? labels.failed : labels.idleStatus;
+  const transportLabel = isPlaying
+    ? labels.pause
+    : status === 'connecting'
+      ? labels.connecting
+      : status === 'error'
+        ? labels.retry
+        : status === 'paused'
+          ? labels.resume
+          : labels.play;
+  const showTrackBox = Boolean(isCurrent || liveTrack || lastFind);
 
   return (
     <div className="station-feed-card-content calm-slide" data-focus={active ? 'true' : 'false'} data-playing={isPlaying ? 'true' : 'false'} data-status={status} data-scene={kind}>
@@ -127,7 +137,6 @@ export const CalmFeedCard = ({
         <div className="calm-scene-orb" />
         <div className="calm-scene-ribbon" />
         <div className="calm-scene-disc"><i /></div>
-        <span className="calm-scene-word">{word}</span>
         <span className="calm-scene-edition">{String(index + 1).padStart(2, '0')} / RADIOATLAS</span>
       </div>
       <div className="calm-scene-shade" aria-hidden="true" />
@@ -187,14 +196,16 @@ export const CalmFeedCard = ({
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M14 7l5 5-5 5" /></svg>
           </button>
           <div className="calm-slide-identity">
-            <span className="calm-feed-status calm-air-status" data-status={status}>{statusText}</span>
+            <span className="calm-feed-status calm-air-status" data-status={status}>{status === 'idle' ? '' : statusText}</span>
             <h1 className="station-feed-card-name">{name}</h1>
-            <p className="calm-slide-meta">
-              {genres ? <span className="calm-slide-genre">{genres}</span> : null}
-              {!genres ? <span>{labels.liveMusic}</span> : null}
-            </p>
+            {genres ? (
+              <p className="calm-slide-meta">
+                <span className="calm-slide-genre">{genres}</span>
+              </p>
+            ) : null}
           </div>
         </div>
+        {showTrackBox ? (
         <div className="calm-feed-track calm-slide-track" data-feed-track={liveTrack ? 'live' : lastFind ? 'find' : 'none'}>
           <div className="calm-slide-track-copy">
             {liveTrack ? (
@@ -232,18 +243,20 @@ export const CalmFeedCard = ({
             </span>
           </div>
         </div>
+        ) : null}
         <div className="calm-slide-transport">
           <button
             type="button"
             className={`calm-listen ${isPlaying ? 'is-playing' : ''}`.trim()}
             onClick={onTogglePlayback}
-            aria-label={`${isPlaying ? labels.pause : labels.play}: ${name}`}
+            aria-disabled={status === 'connecting' ? 'true' : undefined}
+            aria-label={`${transportLabel}: ${name}`}
             data-feed-action="play"
             data-feed-playback-action={active ? '' : undefined}
             tabIndex={tab}
           >
             <svg viewBox="0 0 24 24" aria-hidden="true">{isPlaying ? <path d="M7 5h4v14H7V5Zm6 0h4v14h-4V5Z" /> : <path d="M8 5v14l11-7L8 5Z" />}</svg>
-            <span>{isPlaying ? labels.pause : labels.play}</span>
+            <span>{transportLabel}</span>
             <FeedWaveform compact active={isPlaying} subscribe={subscribe} />
           </button>
           <span className="calm-side-action">

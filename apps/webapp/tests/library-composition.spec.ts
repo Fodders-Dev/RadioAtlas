@@ -170,10 +170,10 @@ test.describe('personal Library home', () => {
     await page.screenshot({ path: 'output/library-empty-phone.png', fullPage: true });
     const firstFind = page.locator('[data-find-empty-postcard]');
     await expect(firstFind.getByRole('heading', { name: 'Первая находка' })).toBeVisible();
-    await expect(firstFind).toContainText('Когда в эфире появится название песни');
-    await expect(firstFind).toContainText('Здесь останутся трек и станция.');
+    await expect(firstFind).toContainText('Сердце сохраняет станцию');
+    await expect(firstFind.getByRole('button', { name: 'Найти станцию' })).toBeVisible();
     await expect(firstFind.locator('.library-preview-find')).toHaveCount(1);
-    await expect(page.locator('.library-preview-create')).toHaveCount(1);
+    await expect(firstFind.locator('.library-preview-create')).toHaveCount(1);
     await expect(page.locator('[data-find-postcard]')).toHaveCount(0);
     await expect(page.locator('[data-finds-list] [data-find-row]')).toHaveCount(0);
     await expect(page.locator('.library-preview')).not.toContainText('Night set');

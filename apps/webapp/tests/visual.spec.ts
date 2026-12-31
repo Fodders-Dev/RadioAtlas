@@ -603,7 +603,7 @@ test('theme studio list mobile visual baseline (dark + warm light)', async ({ pa
   await expect(page.locator('[data-home-feed-entry]')).toBeVisible();
 
   await page.locator('.mobile-settings-trigger').click();
-  await page.getByRole('button', { name: /Open Theme Studio|Открыть Theme Studio/ }).click();
+  await page.locator('[data-settings-theme-open]').click();
   await expect(page.locator('[data-theme-studio]')).toBeVisible();
   await waitForStableMetrics(page, '.settings-sheet-card--bottom');
   const darkShot = await page.screenshot({ animations: 'disabled' });
@@ -632,7 +632,7 @@ test('theme editor mobile visual baseline (form + gradient sheet)', async ({ pag
   await expect(page.locator('[data-home-feed-entry]')).toBeVisible();
 
   await page.locator('.mobile-settings-trigger').click();
-  await page.getByRole('button', { name: /Open Theme Studio|Открыть Theme Studio/ }).click();
+  await page.locator('[data-settings-theme-open]').click();
   await expect(page.locator('[data-theme-studio]')).toBeVisible();
   // Scroll the builder form into view inside the bottom card (the bundled
   // theme grid sits above it).

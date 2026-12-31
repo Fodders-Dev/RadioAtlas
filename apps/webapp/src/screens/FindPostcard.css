@@ -12,7 +12,7 @@
   border-radius: 22px;
   box-shadow: 0 15px 34px #34291a18;
 }
-.find-postcard-art { position: relative; min-height: 330px; overflow: hidden; background: #d8c796; }
+.find-postcard-art { position: relative; min-height: 180px; overflow: hidden; background: #d8c796; }
 .find-postcard-landscape { position: absolute; inset: 0; width: 100%; height: 100%; }
 .find-postcard-mark { position: absolute; top: 17px; left: 20px; max-width: calc(100% - 40px); padding: 7px 10px; overflow-wrap: anywhere; color: #fff9eb; background: #342e25cc; border: 1px solid #fff3d857; border-radius: 3px; font-size: 11px; font-weight: 800; letter-spacing: .08em; }
 .find-postcard-copy { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; padding: clamp(20px, 2.4vw, 34px); container-type: inline-size; }
@@ -39,7 +39,7 @@
 .find-postcard-service-card button[aria-pressed='true']::after { margin-left: auto; color: #697560; content: '✓'; font-weight: 800; }
 @media (max-width: 760px) {
   .find-postcard { grid-template-columns: minmax(0, 1fr); }
-  .find-postcard-art { min-height: 0; aspect-ratio: 1.65; }
+  .find-postcard-art { min-height: 0; height: 92px; aspect-ratio: auto; }
   .find-postcard-copy { padding: 15px 17px 13px; }
   .find-postcard-copy h2 { margin: 8px 0 9px; font-size: clamp(25px, 8cqi, 34px); }
   .find-postcard-source { margin-bottom: 8px; }

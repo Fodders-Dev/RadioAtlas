@@ -1249,6 +1249,7 @@ export const StationFeed = () => {
     lira: t('journal.feedLira'), tools: t('dock.more'), place: t('journal.feedPlace'), nowPlaying: t('journal.feedNowPlaying'), lastFind: t('journal.feedLastFind'),
     noTrack: t('journal.feedNoTrack'), startToCatch: t('journal.feedStartToCatch'), onAir: t('journal.feedOnAir'), pausedStatus: t('journal.feedPaused'),
     idleStatus: t('journal.feedIdle'), connecting: t('journal.feedConnecting'), failed: t('journal.feedFailed'),
+    resume: t('common.resume'), retry: t('dock.retry'),
     prev: t('journal.feedPrev'), next: t('journal.feedNext'), timer: t('settings.sleepTimerLabel'),
     collapse: locale.toLowerCase().startsWith('ru') ? 'Свернуть плеер' : 'Minimize player',
     hint: t('journal.feedHint'),
@@ -1321,15 +1322,18 @@ export const StationFeed = () => {
   }, [saveFeedBrowseVisit]);
   const activeChip = chips.find((chip) => chip.id === feedFilter);
   const activeChipLabel = activeChip?.label ?? '';
-  const queueTab = queueMode && personalQueue
-    ? t('journal.queueTab', { label: personalQueue.sourceLabel || t('journal.queueContext'), index: String(visibleIndex + 1), total: String(personalQueue.items.length) })
-    : personalQueue ? t('journal.discoverTab') : t('journal.feedLabel');
-  const queueButtonLabel = queueMode && personalQueue
-    ? t('journal.queueTab', { label: t('playlist.title'), index: String(visibleIndex + 1), total: String(personalQueue.items.length) })
-    : t('journal.queueTab', { label: t('journal.discoverTab'), index: String(visibleFeedStations.length ? visibleIndex + 1 : 0), total: String(visibleFeedStations.length) });
-  const queueButtonSource = queueMode && personalQueue
+  const queueSourceLabel = queueMode && personalQueue
     ? personalQueue.sourceLabel || t('radio.queueDefault')
-    : t('journal.queueDiscoverySource');
+    : t('feed.sourceLabel');
+  const queueTotal = queueMode && personalQueue ? personalQueue.items.length : visibleFeedStations.length;
+  const queuePos = queueTotal ? visibleIndex + 1 : 0;
+  const queueTab = queueMode && personalQueue
+    ? `${queueSourceLabel} · ${queuePos} / ${queueTotal}`
+    : personalQueue ? t('journal.discoverTab') : t('journal.feedLabel');
+  const queueButtonLabel = `${queueSourceLabel} · ${queuePos} / ${queueTotal}`;
+  const queueButtonSource = queueMode && personalQueue
+    ? t('playlist.title')
+    : '';
   const contextChips = personalQueue
     ? [{ id: 'queue', label: `${t('journal.queueContext')} · ${personalQueue.items.length}` }, ...chips]
     : chips;

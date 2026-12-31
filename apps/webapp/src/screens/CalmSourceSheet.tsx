@@ -6,7 +6,7 @@ import { isAiAssistantEnabled } from '../lib/aiChat';
 import { localizedCountry } from '../lib/countryName';
 import { formatLocalizedStationTags } from '../lib/musicShowcaseFilter';
 import { stationGenreSlug } from '../lib/stationGenre';
-import { formatCountryLabel, normalizeStationName, stationTags } from '../lib/stationUtils';
+import { formatCountryLabel, normalizeStationName } from '../lib/stationUtils';
 import { StationArtwork } from '../components/StationArtwork';
 import { resolveStationStory, type StationStory } from '../lib/stationStory';
 
@@ -70,8 +70,16 @@ export function CalmSourceSheet({ station, onClose, onPlay, onPlayIntent }: Calm
       all.findIndex((other) => other?.toLowerCase() === part?.toLowerCase()) === index
   );
   const locationText = locationParts.join(', ');
-  const localizedTags = formatLocalizedStationTags(station.tags, locale, 4, station.name).join(' · ');
-  const tags = localizedTags || stationTags(station, '');
+  const genreLabel = genre ? t(`genre.${genre}`) : '';
+  const localizedTagList = formatLocalizedStationTags(station.tags, locale, 5, station.name)
+    .filter((tag) => {
+      const low = tag.trim().toLowerCase();
+      if (!low || low === 'music' || low === 'radio' || low === 'музыка' || low === 'радио') return false;
+      if (genreLabel && low === genreLabel.trim().toLowerCase()) return false;
+      return true;
+    });
+  const localizedTags = localizedTagList.slice(0, 4).join(' · ');
+  const tags = localizedTags;
   const queued = queue.items.some((item) => item.stationuuid === station.stationuuid);
   const site = station.homepage && /^https?:/.test(station.homepage) ? station.homepage : null;
   const close = () => dialog.current?.close();
@@ -94,12 +102,12 @@ export function CalmSourceSheet({ station, onClose, onPlay, onPlayIntent }: Calm
 
   return <dialog ref={dialog} className="calm-sheet calm-source-sheet" aria-labelledby="calm-source-title" onClose={onClose} data-calm-source={station.stationuuid}>
     <div className="calm-sheet-handle" aria-hidden="true" />
-    <div className="calm-sheet-head"><span className="calm-eyebrow">{[t('journal.sourceKicker'), countryText].filter(Boolean).join(' · ')}</span><button className="calm-icon" onClick={close} aria-label={t('common.close')}>×</button></div>
+    <div className="calm-sheet-head"><span className="calm-eyebrow">{locationText || countryText || ''}</span><button className="calm-icon" onClick={close} aria-label={t('common.close')}>×</button></div>
     <div className="calm-source-profile">
       <StationArtwork station={artworkStation} size="card" className="calm-source-art" />
       <h2 id="calm-source-title">{name}</h2>
-      <p>{[locationText, genre ? t(`genre.${genre}`) : '', station.language?.split(',')[0]?.trim()].filter(Boolean).join(' · ')}</p>
-      <p className="calm-source-tags">{tags || t('journal.sourceGenres')}</p>
+      <p>{[locationText, genreLabel, station.language?.split(',')[0]?.trim()].filter(Boolean).join(' · ')}</p>
+      {tags ? <p className="calm-source-tags">{tags}</p> : null}
     </div>
     {about && <p className="calm-source-story-description">{about}</p>}
     {story?.artists.length ? <p className="calm-source-story-artists"><strong>{t('journal.stageStoryArtists')}</strong> {story.artists.slice(0, 3).join(' · ')}</p> : null}
@@ -209,6 +217,9 @@ export function CalmSourceSheet({ station, onClose, onPlay, onPlayIntent }: Calm
         <span>{t('journal.sourceSite')}</span><i aria-hidden="true">↗</i>
       </a>}
     </div>
-    <p className="calm-footnote">{t('journal.catalogNote')}</p>
+    <details className="calm-source-about-data">
+      <summary className="calm-footnote">{t('journal.aboutData')}</summary>
+      <p className="calm-footnote">{t('journal.catalogNote')}</p>
+    </details>
   </dialog>;
 }

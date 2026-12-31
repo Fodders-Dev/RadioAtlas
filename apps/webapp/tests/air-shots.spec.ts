@@ -175,7 +175,7 @@ test('full mobile Home: a theme the listener built, with their own picture', asy
   // Built through Theme Studio itself, not by writing a theme into storage:
   // the question is whether the new block survives the real editor.
   await page.locator('.mobile-settings-trigger').click();
-  await page.getByRole('button', { name: /Open Theme Studio|Открыть Theme Studio/ }).click();
+  await page.locator('[data-settings-theme-open]').click();
   await page.getByLabel(/Name|Название/).fill('Закат');
   for (const [field, value] of [
     ['[data-theme-builder-hue]', '18'],

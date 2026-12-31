@@ -56,7 +56,7 @@ test('desktop Globe keeps the globe and first station rows in separate usable co
   });
   await expect.poll(() => globe.getAttribute('data-zoom')).not.toBeNull();
   const countryZoom = Number(await globe.getAttribute('data-zoom'));
-  await page.getByRole('button', { name: /Мир|World/ }).click();
+  await page.getByRole('button', { name: /^(Весь мир|World)$/ }).click();
   await expect.poll(async () => Number(await globe.getAttribute('data-zoom'))).toBeLessThan(countryZoom);
   const worldZoom = Number(await globe.getAttribute('data-zoom'));
   expect(worldZoom).toBeGreaterThan(0.8);

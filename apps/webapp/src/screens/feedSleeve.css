@@ -52,15 +52,6 @@
   mix-blend-mode: screen;
 }
 
-.station-feed-overlay[data-feed-player='true'] .calm-scene-word {
-  top: 20px;
-  left: 22px;
-  font: italic 67px/.8 Georgia, 'Times New Roman', serif;
-  letter-spacing: -4px;
-  color: #fff0d39c;
-  text-shadow: 0 2px 24px #281b1977;
-}
-
 .station-feed-overlay[data-feed-player='true'] .calm-scene-edition {
   left: 22px;
   bottom: 18px;

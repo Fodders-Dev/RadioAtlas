@@ -3,6 +3,7 @@ import { clearApiBase, getApiBase, setApiBase } from '../lib/apiBase';
 import { useCatalog } from '../state/CatalogContext';
 import { useLocale } from '../state/LocaleContext';
 import { useLibrary, usePlayback, useShell } from '../state/RadioContext';
+import { useTheme } from '../state/ThemeContext';
 import { APP_COMMIT, APP_VERSION, BUILD_TIME } from '../lib/buildInfo';
 import { getTelegramWebApp, isInsideTelegramClient, openLinkOrFallback } from '../lib/telegram';
 import { SLEEP_TIMER_PRESETS_MIN, formatSleepRemaining } from '../lib/sleepTimer';
@@ -36,6 +37,7 @@ export const Settings = () => {
     setSkinLabOpen
   } = useShell();
   const { locale, setLocale, t } = useLocale();
+  const { currentTheme } = useTheme();
   const [apiUrl, setApiUrl] = useState('');
   const [showDebug, setShowDebug] = useState(false);
   const [diagnosticState, setDiagnosticState] = useState(getPlaybackDiagnosticsState);
@@ -198,14 +200,12 @@ export const Settings = () => {
       ) : null}
 
       <div className="section">
-        <div className="section-title">{t('theme.title')}</div>
         <div className="settings-card">
           <div>
-            <div className="settings-label">{t('theme.settingsLabel')}</div>
-            <div className="settings-desc">{t('theme.settingsDesc')}</div>
+            <div className="settings-label">{t('journal.appearance')} · {currentTheme.name}</div>
           </div>
-          <button className="chip active" onClick={() => setSkinLabOpen(true)} type="button">
-            {t('theme.openStudio')}
+          <button className="chip active" data-settings-theme-open onClick={() => setSkinLabOpen(true)} type="button">
+            {t('theme.customize')}
           </button>
         </div>
       </div>

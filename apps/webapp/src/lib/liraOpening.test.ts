@@ -78,4 +78,12 @@ describe('liraOpening', () => {
     expect(liraOpeningStations(null, pool).map(s => s.stationuuid)).toEqual(['jazz', 'rock']);
     expect(liraOpeningStations(null, [talk, unknown]).map(s => s.stationuuid)).toEqual(['unknown']);
   });
+
+  it('prefers distinct genre families when picking two opening recommendations', () => {
+    const jazz1 = station({ stationuuid: 'jazz-1', tags: 'jazz' });
+    const jazz2 = station({ stationuuid: 'jazz-2', tags: 'smooth jazz' });
+    const rock = station({ stationuuid: 'rock-1', tags: 'rock' });
+    expect(liraOpeningStations(null, [jazz1, jazz2, rock]).map((s) => s.stationuuid)).toEqual(['jazz-1', 'rock-1']);
+    expect(liraOpeningStations(null, [jazz1, jazz2]).map((s) => s.stationuuid)).toEqual(['jazz-1', 'jazz-2']);
+  });
 });
