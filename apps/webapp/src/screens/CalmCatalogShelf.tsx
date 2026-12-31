@@ -10,8 +10,9 @@ import { normalizeStationName } from '../lib/stationUtils';
 
 type Props = {
   cache: Map<string, ShelfSnapshot>;
-  query: { country?: string; tag?: string; mood?: string; tagExact?: boolean };
+  query: { country?: string; tag?: string; tags?: string[]; mood?: string; tagExact?: boolean; relevance?: boolean; collectionRank?: boolean };
   initial: StationLite[];
+  excludeIds?: ReadonlySet<string>;
   source: string;
   onPlay: (station: StationLite, playlist: StationLite[], source: string) => void;
   rows?: boolean;
@@ -20,10 +21,11 @@ type Props = {
 export type ShelfSnapshot = { items: StationLite[]; cursor: string | null | undefined; total: number | null; seed: number; scrollLeft: number };
 
 // Parent keys this by filter. A late response cannot enter another country's shelf.
-export function CalmCatalogShelf({ query, initial, source, onPlay, rows = false, cache, autoLoad = false }: Props & { autoLoad?: boolean }) {
+export function CalmCatalogShelf({ query, initial, excludeIds, source, onPlay, rows = false, cache, autoLoad = false }: Props & { autoLoad?: boolean }) {
   const { searchStations } = useCatalog();
   const { isStationHiddenFromRecommendations } = useLibrary();
   const { t, locale } = useLocale();
+  const focusTags = query.tags?.length ? query.tags : query.tag ? [query.tag] : undefined;
   const cacheKey = JSON.stringify(query);
   const [snapshot] = useState(() => cache.get(cacheKey));
   const [items, setItems] = useState(() => snapshot?.items || initial.slice(0, rows ? 6 : 12));
@@ -67,8 +69,12 @@ export function CalmCatalogShelf({ query, initial, source, onPlay, rows = false,
       if (alive.current) setLoading(false);
     }
   };
-  const baseVisible = items.filter(station => station.lastcheckok !== 0 && !isStationHiddenFromRecommendations(station.stationuuid));
-  const curatedVisible = (query.tag || query.mood) ? baseVisible.filter((s) => isMusicShowcaseStation(s)) : baseVisible;
+  const baseVisible = items.filter(station =>
+    station.lastcheckok !== 0 &&
+    !isStationHiddenFromRecommendations(station.stationuuid) &&
+    !excludeIds?.has(station.stationuuid)
+  );
+  const curatedVisible = (query.tag || query.tags?.length || query.mood) ? baseVisible.filter((s) => isMusicShowcaseStation(s)) : baseVisible;
   const visible = curatedVisible.length ? curatedVisible : baseVisible;
   const formatShelfLocation = (station: StationLite) =>
     [station.state?.trim(), localizedCountry(station, locale)].filter(Boolean).join(', ');
@@ -78,7 +84,7 @@ export function CalmCatalogShelf({ query, initial, source, onPlay, rows = false,
       {visible.map((station, index) => rows ?
         <button className="calm-destination" key={station.stationuuid} data-discovery-station={station.stationuuid} onClick={() => onPlay(station, visible, source)}>
           <span className="calm-station-number" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span><StationArtwork station={station} size="sm" />
-          <span><strong>{normalizeStationName(station.name)}</strong><small>{formatShelfLocation(station)}</small><em>{formatLocalizedStationTags(station.tags, locale, 3, station.name).join(' · ')}</em></span><i aria-hidden="true">▶</i>
+          <span><strong>{normalizeStationName(station.name)}</strong><small>{formatShelfLocation(station)}</small><em>{formatLocalizedStationTags(station.tags, locale, 3, station.name, focusTags).join(' · ')}</em></span><i aria-hidden="true">▶</i>
         </button> :
         <button key={station.stationuuid} className="calm-station-tile" data-shelf-station={station.stationuuid} onClick={() => onPlay(station, visible, source)}>
           <div><StationArtwork station={station} size="sm" /><i aria-hidden="true">▶</i></div><strong>{normalizeStationName(station.name)}</strong><small>{formatShelfLocation(station)}</small>

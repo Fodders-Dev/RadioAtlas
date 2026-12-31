@@ -356,6 +356,7 @@ export const RadioProvider = ({ children }: { children: ReactNode }) => {
           }
     );
   const clearSearchDraft = () => setSearchDraft('');
+  const [searchGenresOpenRequest, setSearchGenresOpenRequest] = useState(0);
   const setBehaviorProfile = (
     next: BehaviorProfile | ((prev: BehaviorProfile) => BehaviorProfile)
   ) =>
@@ -1360,6 +1361,10 @@ export const RadioProvider = ({ children }: { children: ReactNode }) => {
   const setActiveSection = (section: AppSection) => {
     setStoredShellState((prev) => (prev.activeSection === section ? prev : { ...prev, activeSection: section }));
     setBehaviorProfile((prev) => recordSectionVisit(prev, section));
+  };
+  const openSearchGenres = () => {
+    setSearchGenresOpenRequest((n) => n + 1);
+    setActiveSection('search');
   };
 
   const setPlayerPresentation = (presentation: PlayerPresentation) =>
@@ -3167,6 +3172,8 @@ export const RadioProvider = ({ children }: { children: ReactNode }) => {
       searchDraft,
       setSearchDraft,
       clearSearchDraft,
+      searchGenresOpenRequest,
+      openSearchGenres,
       globeFocusRegionId,
       setGlobeFocusRegionId,
       globeFocusStationId,
@@ -3206,6 +3213,8 @@ export const RadioProvider = ({ children }: { children: ReactNode }) => {
       playerPresentation,
       refreshHomeSurface,
       searchDraft,
+      searchGenresOpenRequest,
+      openSearchGenres,
       skinLabOpen,
       settingsOpen,
       setActiveSection,

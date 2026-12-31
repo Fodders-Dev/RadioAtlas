@@ -106,6 +106,14 @@ export const registerCatalogRoutes = (
         res.status(400).json({ error: 'Unknown catalog mood' });
         return;
       }
+      const rawTagsParam = typeof req.query.tags === 'string' ? req.query.tags : '';
+      const tagAliases = rawTagsParam
+        ? rawTagsParam
+            .split(',')
+            .map((part) => part.trim().toLowerCase())
+            .filter((part) => part.length > 0 && part.length <= 32)
+            .slice(0, 8)
+        : undefined;
       sendCompressedJson(
         req,
         res,
@@ -116,6 +124,9 @@ export const registerCatalogRoutes = (
           language: normalizeCatalogText(req.query.language),
           tag: normalizeQuery(req.query.tag),
           tagExact: req.query.tagExact === '1',
+          tagAliases: tagAliases?.length ? tagAliases : undefined,
+          relevance: req.query.relevance === '1',
+          collectionRank: req.query.collectionRank === '1',
           continent: typeof req.query.continent === 'string' ? req.query.continent : '',
           limit: parseLimit(req.query.limit, 50),
           cursor: parseCursor(req.query.cursor),

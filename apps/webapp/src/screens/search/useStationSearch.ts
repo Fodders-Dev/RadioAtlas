@@ -4,6 +4,7 @@ import {
   hashAnalyticsValue,
   reportProductEvent
 } from '../../lib/productAnalytics';
+import { isBrowseGenreTag } from '../../lib/stationGenre';
 import { useDebounce } from '../../lib/useDebounce';
 import { useInfiniteScroll } from '../../lib/useInfiniteScroll';
 import type { ContinentId, StationLite } from '../../types';
@@ -246,7 +247,9 @@ export const useStationSearch = ({
   }, [countries, countryFilter]);
 
   useEffect(() => {
-    if (!tags.includes(tagFilter)) setTagFilter('All');
+    if (tagFilter !== 'All' && !tags.includes(tagFilter) && !isBrowseGenreTag(tagFilter)) {
+      setTagFilter('All');
+    }
   }, [tags, tagFilter]);
 
   useEffect(() => {

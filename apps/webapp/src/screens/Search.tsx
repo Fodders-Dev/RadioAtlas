@@ -9,6 +9,11 @@ import { useLocale } from '../state/LocaleContext';
 import type { StationLite } from '../types';
 import { localizedCountry } from '../lib/countryName';
 import { localizeContinentLabel, localizeTagLabel } from '../lib/musicShowcaseFilter';
+import {
+  BROWSE_GENRE_CATALOG,
+  BROWSE_GENRE_CATEGORIES,
+  normalizeSearchGenre
+} from '../lib/stationGenre';
 import { getLastNonSearchSection } from '../lib/sectionReturnMemory';
 import { formatCountryLabel, normalizeStationName } from '../lib/stationUtils';
 import { useDialog } from '../lib/useDialog';
@@ -205,6 +210,137 @@ type SearchFiltersSheetProps = {
   onClose: () => void;
 };
 
+type SearchGenresSheetProps = {
+  selectedTag: string;
+  onSelect: (tag: string) => void;
+  onClose: () => void;
+};
+
+const SearchGenresSheet = ({ selectedTag, onSelect, onClose }: SearchGenresSheetProps) => {
+  const { t, locale } = useLocale();
+  const rootRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const titleId = useId();
+  const [filter, setFilter] = useState('');
+  useDialog(rootRef, { isOpen: true, onClose });
+
+  const normalizedFilter = normalizeSearchGenre(filter);
+  const grouped = useMemo(() => {
+    return BROWSE_GENRE_CATEGORIES.map((category) => {
+      const items = BROWSE_GENRE_CATALOG.filter((entry) => {
+        if (entry.category !== category) return false;
+        if (!normalizedFilter) return true;
+        const label = normalizeSearchGenre(t(`genre.${entry.id}`));
+        if (label.includes(normalizedFilter)) return true;
+        if (normalizeSearchGenre(entry.queryTag).includes(normalizedFilter)) return true;
+        return entry.aliases.some((alias) => normalizeSearchGenre(alias).includes(normalizedFilter));
+      });
+      return { category, items };
+    }).filter((group) => group.items.length > 0);
+  }, [normalizedFilter, t]);
+
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
+    <div
+      ref={rootRef}
+      className="bottom-sheet"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
+      data-search-genres-sheet
+    >
+      <button
+        className="bottom-sheet-scrim"
+        type="button"
+        onClick={onClose}
+        aria-label={t('common.close')}
+        data-dialog-backdrop
+      />
+      <div className="bottom-sheet-card search-genres-sheet-card">
+        <span className="bottom-sheet-handle" aria-hidden="true" />
+        <div className="bottom-sheet-head">
+          <div>
+            <div className="bottom-sheet-title" id={titleId}>
+              {t('discover.genrePickerTitle')}
+            </div>
+          </div>
+          <button
+            className="bottom-sheet-close"
+            type="button"
+            onClick={onClose}
+            aria-label={t('common.close')}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M7.4 8.6 12 13.2l4.6-4.6L18 10l-6 6-6-6 1.4-1.4Z" />
+            </svg>
+          </button>
+        </div>
+        <div className="search-genres-sheet-body">
+          <input
+            ref={inputRef}
+            className="search-filters-country-query search-genres-filter-input"
+            type="search"
+            inputMode="search"
+            autoComplete="off"
+            aria-label={t('discover.genrePickerPlaceholder')}
+            placeholder={t('discover.genrePickerPlaceholder')}
+            value={filter}
+            onChange={(event) => setFilter(event.target.value)}
+            data-genre-picker-input
+          />
+          <button
+            type="button"
+            className={`search-genre-chip search-genre-chip-all${selectedTag === 'All' ? ' active' : ''}`}
+            aria-pressed={selectedTag === 'All'}
+            onClick={() => {
+              onSelect('All');
+              onClose();
+            }}
+          >
+            {t('discover.tagTitle')}
+          </button>
+          {grouped.length === 0 ? (
+            <p className="search-genres-empty" role="status">
+              {t('discover.genrePickerEmpty')}
+            </p>
+          ) : (
+            grouped.map(({ category, items }) => (
+              <div key={category} className="search-genres-group">
+                <span className="search-genres-group-title">
+                  {t(`discover.genreCategories.${category}`)}
+                </span>
+                <div className="search-genres-grid">
+                  {items.map((entry) => {
+                    const active = normalizeSearchGenre(selectedTag) === normalizeSearchGenre(entry.queryTag);
+                    const label = t(`genre.${entry.id}`);
+                    return (
+                      <button
+                        key={entry.id}
+                        type="button"
+                        className={`search-genre-chip${active ? ' active' : ''}`}
+                        aria-pressed={active}
+                        data-genre-option={entry.queryTag}
+                        onClick={() => {
+                          onSelect(entry.queryTag);
+                          onClose();
+                        }}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+};
+
 // Mobile filters bottom-sheet (≤720px) — the hero-card drawer's three NATIVE
 // selects move here on the shared .bottom-sheet-card. Owner's call: selects
 // stay native (full-width ≥48px rows; custom list UIs deferred). State is the
@@ -274,12 +410,14 @@ const SearchFiltersSheet = ({ stationSearch, onClose }: SearchFiltersSheetProps)
               value={stationSearch.countryFilter}
               onChange={(event) => stationSearch.setCountryFilter(event.target.value)}
             >
-              <option value="All">{t('discover.regionAll')}</option>
+              <option value="All">{t('discover.countryAll')}</option>
               {stationSearch.countries
                 .filter((country) => country !== 'All')
                 .map((country) => (
                   <option key={country} value={country}>
-                    {country}
+                    {CALM_PREVIEW
+                      ? localizedCountry({ country }, locale) || formatCountryLabel(country)
+                      : country}
                   </option>
                 ))}
             </select>
@@ -297,7 +435,7 @@ const SearchFiltersSheet = ({ stationSearch, onClose }: SearchFiltersSheetProps)
                 .filter((tag) => tag !== 'All')
                 .map((tag) => (
                   <option key={tag} value={tag}>
-                    {tag}
+                    {CALM_PREVIEW ? localizeTagLabel(tag, locale) : tag}
                   </option>
                 ))}
             </select>
@@ -310,7 +448,7 @@ const SearchFiltersSheet = ({ stationSearch, onClose }: SearchFiltersSheetProps)
               value={stationSearch.languageFilter}
               onChange={(event) => stationSearch.setLanguageFilter(event.target.value)}
             >
-              <option value="All">{t('discover.regionAll')}</option>
+              <option value="All">{t('discover.languageAll')}</option>
               {stationSearch.languages
                 .filter((lang) => lang !== 'All')
                 .map((lang) => (
@@ -401,7 +539,16 @@ export const Discover = () => {
     radioSessionEvents
   } = useLibrary();
   const { playStation, playStationQueue, player } = usePlayback();
-  const { searchDraft, clearSearchDraft, setActiveSection } = useShell();
+  const { searchDraft, clearSearchDraft, setActiveSection, searchGenresOpenRequest } = useShell();
+  const [genresOpen, setGenresOpen] = useState(false);
+  const lastGenresReqRef = useRef(0);
+  useEffect(() => {
+    if (searchGenresOpenRequest > lastGenresReqRef.current) {
+      lastGenresReqRef.current = searchGenresOpenRequest;
+      setMode('stations');
+      setGenresOpen(true);
+    }
+  }, [searchGenresOpenRequest]);
   const [viewportWidth, setViewportWidth] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth : 1024
   );
@@ -671,15 +818,23 @@ export const Discover = () => {
     {
       id: 'country',
       titleKey: 'search.filterCountry',
-      value: stationSearch.countryFilter !== 'All' ? stationSearch.countryFilter : null,
+      value: stationSearch.countryFilter !== 'All'
+        ? (CALM_PREVIEW
+            ? localizedCountry({ country: stationSearch.countryFilter }, locale) || formatCountryLabel(stationSearch.countryFilter)
+            : stationSearch.countryFilter)
+        : null,
       clear: () => stationSearch.setCountryFilter('All'),
+      onOpen: () => stationSearch.setFiltersOpen(true),
       alwaysShow: true
     },
     {
       id: 'tag',
       titleKey: 'search.filterGenre',
-      value: stationSearch.tagFilter !== 'All' ? stationSearch.tagFilter : null,
+      value: stationSearch.tagFilter !== 'All'
+        ? (CALM_PREVIEW ? localizeTagLabel(stationSearch.tagFilter, locale) : stationSearch.tagFilter)
+        : null,
       clear: () => stationSearch.setTagFilter('All'),
+      onOpen: () => setGenresOpen(true),
       alwaysShow: true
     },
     {
@@ -687,6 +842,7 @@ export const Discover = () => {
       titleKey: 'search.filterLanguage',
       value: stationSearch.languageFilter !== 'All' ? stationSearch.languageFilter : null,
       clear: () => stationSearch.setLanguageFilter('All'),
+      onOpen: () => stationSearch.setFiltersOpen(true),
       alwaysShow: true
     },
     {
@@ -694,6 +850,7 @@ export const Discover = () => {
       titleKey: 'search.filterContinent',
       value: stationSearch.continentFilter !== 'All' ? stationSearch.continentFilter : null,
       clear: () => stationSearch.setContinentFilter('All'),
+      onOpen: () => stationSearch.setFiltersOpen(true),
       alwaysShow: false
     }
   ].filter((dimension) => dimension.alwaysShow || dimension.value);
@@ -830,9 +987,9 @@ export const Discover = () => {
                     key={dimension.id}
                     className="search-filter-chip"
                     type="button"
-                    onClick={() => stationSearch.setFiltersOpen(true)}
+                    onClick={dimension.onOpen}
                     aria-haspopup="dialog"
-                    aria-expanded={stationSearch.filtersOpen}
+                    aria-expanded={dimension.id === 'tag' ? genresOpen : stationSearch.filtersOpen}
                   >
                     {t(dimension.titleKey)}
                     <span className="search-filter-chip-caret" aria-hidden="true">
@@ -971,7 +1128,13 @@ export const Discover = () => {
                   onClick={filter.clear}
                   aria-label={`${filter.label} — ${t('common.clear')}`}
                 >
-                  <span>{filter.label}</span>
+                  <span>
+                    {filter.id === 'tag' && CALM_PREVIEW
+                      ? localizeTagLabel(filter.label, locale)
+                      : filter.id === 'country' && CALM_PREVIEW
+                        ? localizedCountry({ country: filter.label }, locale) || formatCountryLabel(filter.label)
+                        : filter.label}
+                  </span>
                   <span className="search-hero-filter-pill-x" aria-hidden="true">
                     ✕
                   </span>
@@ -988,12 +1151,14 @@ export const Discover = () => {
                   value={stationSearch.countryFilter}
                   onChange={(event) => stationSearch.setCountryFilter(event.target.value)}
                 >
-                  <option value="All">{t('discover.regionAll')}</option>
+                  <option value="All">{t('discover.countryAll')}</option>
                   {stationSearch.countries
                     .filter((country) => country !== 'All')
                     .map((country) => (
                       <option key={country} value={country}>
-                        {country}
+                        {CALM_PREVIEW
+                          ? localizedCountry({ country }, locale) || formatCountryLabel(country)
+                          : country}
                       </option>
                     ))}
                 </select>
@@ -1007,7 +1172,7 @@ export const Discover = () => {
                     .filter((tag) => tag !== 'All')
                     .map((tag) => (
                       <option key={tag} value={tag}>
-                        {tag}
+                        {CALM_PREVIEW ? localizeTagLabel(tag, locale) : tag}
                       </option>
                     ))}
                 </select>
@@ -1016,7 +1181,7 @@ export const Discover = () => {
                   value={stationSearch.languageFilter}
                   onChange={(event) => stationSearch.setLanguageFilter(event.target.value)}
                 >
-                  <option value="All">{t('discover.regionAll')}</option>
+                  <option value="All">{t('discover.languageAll')}</option>
                   {stationSearch.languages
                     .filter((lang) => lang !== 'All')
                     .map((lang) => (
@@ -1206,8 +1371,16 @@ export const Discover = () => {
               ) : null}
 
               <div className="search-section">
-                <div className="search-section-head">
+                <div className="search-section-head search-genres-head">
                   <span className="search-section-label">{t('search.genresTitle')}</span>
+                  <button
+                    type="button"
+                    className="search-genres-all-btn"
+                    data-open-genre-picker
+                    onClick={() => setGenresOpen(true)}
+                  >
+                    {t('discover.allGenresBtn')} →
+                  </button>
                 </div>
                 <div className="search-rail" ref={genresRailRef}>
                   {FEATURED_GENRES.map((tag) => (
@@ -1427,6 +1600,13 @@ export const Discover = () => {
         <SearchFiltersSheet
           stationSearch={stationSearch}
           onClose={() => stationSearch.setFiltersOpen(false)}
+        />
+      ) : null}
+      {genresOpen ? (
+        <SearchGenresSheet
+          selectedTag={stationSearch.tagFilter}
+          onSelect={(tag) => stationSearch.setTagFilter(tag)}
+          onClose={() => setGenresOpen(false)}
         />
       ) : null}
     </section>

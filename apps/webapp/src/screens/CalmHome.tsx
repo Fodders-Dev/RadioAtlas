@@ -55,7 +55,7 @@ type Sheet =
   | { kind: 'trail'; query: Crossroad; title: string; picks: StationLite[] }
   | { kind: 'story'; story: CalmStory }
   | { kind: 'country'; country: string }
-  | { kind: 'genre'; id: string; query: string; stations: StationLite[] }
+  | { kind: 'genre'; id: string; query: string; tags: string[]; stations: StationLite[] }
   | null;
 
 type LiveFilter = 'all' | 'favorites' | 'recent' | GenreFamily;
@@ -89,7 +89,7 @@ export function CalmHome({ station, stations, discoveryStations, moodRails, onPl
   const { summary, fetchStationById } = useCatalog();
   const { player, nowPlaying, nowPlayingStatus, copyTrack, queue, playNext, playPrevious, playStation } = usePlayback();
   const { trackHistory, knownStations, favorites, recent, playbackHistory, isStationHiddenFromRecommendations, isFavorite, toggleFavorite } = useLibrary();
-  const { setActiveSection, openLibraryTab, homeState, setGlobeFocusRegionId, setGlobeFocusStationId, setSkinLabOpen, requestChat } = useShell();
+  const { setActiveSection, openLibraryTab, homeState, setGlobeFocusRegionId, setGlobeFocusStationId, setSkinLabOpen, requestChat, openSearchGenres } = useShell();
   const { preferredService, preferredShortLabel, selectDefaultService, openTrackInService, pickerModal } = useTrackServiceOpener();
   const [discovery] = useState(() => resumeDiscovery(homeState.sessionSeed));
   const [sourceFind, setSourceFind] = useState<TrackHistoryItem | null>(null);
@@ -129,6 +129,14 @@ export function CalmHome({ station, stations, discoveryStations, moodRails, onPl
     const stories = buildStories(pool, rails);
     const lead = stories[0];
     const leadStations = lead ? storyStations(lead, pool, rails) : [];
+    const usedStoryLeads = new Set<string>(leadStations[0] ? [leadStations[0].stationuuid] : []);
+    const storyStationsById = new Map<string, StationLite[]>();
+    if (lead) storyStationsById.set(lead.id, leadStations);
+    for (const s of stories.slice(1)) {
+      const ranked = storyStations(s, pool, rails, usedStoryLeads);
+      if (ranked[0]) usedStoryLeads.add(ranked[0].stationuuid);
+      storyStationsById.set(s.id, ranked);
+    }
     const aroundCandidates = summary?.aroundTheWorld?.stations.filter((s) => s.lastcheckok !== 0) || [];
     const aroundMusic = aroundCandidates.filter((s) => isMusicShowcaseStation(s));
     const aroundList = (aroundMusic.length ? aroundMusic : aroundCandidates).slice(
@@ -140,6 +148,7 @@ export function CalmHome({ station, stations, discoveryStations, moodRails, onPl
       pool,
       rails,
       stories,
+      storyStationsById,
       lead,
       // «Включай» plays the surface's own recommendation, so it is the first
       // visible starter — the listener sees what the button will start.
@@ -398,9 +407,9 @@ export function CalmHome({ station, stations, discoveryStations, moodRails, onPl
 
   return <div className="calm-home calm-journal" data-calm-home>
     {sheet?.kind === 'trail' && <CalmBrowseSheet title={sheet.title} kicker={t('journal.crossroads.kicker')} query={sheet.query} picks={sheet.picks} cache={discovery.shelves} source="home-trail" onPlay={onPlay} onSource={openSource} onClose={() => setSheet(null)} />}
-    {sheet?.kind === 'story' && <CalmBrowseSheet title={storyTitle(sheet.story)} kicker={storyKicker(sheet.story)} copy={storyCopy(sheet.story)} art={sheet.story.art} word={storyWord(sheet.story)} query={sheet.story.query} picks={storyStations(sheet.story, visit.pool, visit.rails)} queue={storyStations(sheet.story, visit.pool, visit.rails)} cache={discovery.shelves} source={`home-story-${sheet.story.id}`} onPlay={onPlay} onSource={openSource} onClose={() => setSheet(null)} />}
+    {sheet?.kind === 'story' && <CalmBrowseSheet title={storyTitle(sheet.story)} kicker={storyKicker(sheet.story)} copy={storyCopy(sheet.story)} art={sheet.story.art} word={storyWord(sheet.story)} query={sheet.story.query} picks={visit.storyStationsById.get(sheet.story.id) ?? storyStations(sheet.story, visit.pool, visit.rails)} queue={visit.storyStationsById.get(sheet.story.id) ?? storyStations(sheet.story, visit.pool, visit.rails)} cache={discovery.shelves} source={`home-story-${sheet.story.id}`} onPlay={onPlay} onSource={openSource} onClose={() => setSheet(null)} />}
     {sheet?.kind === 'country' && <CalmBrowseSheet title={localizedCountry({ country: sheet.country }, locale)} kicker={t('journal.mapTitle')} query={{ country: sheet.country }} picks={visit.pool.filter((s) => s.country.trim() === sheet.country)} cache={discovery.shelves} source="home-country" onPlay={onPlay} onSource={openSource} onClose={() => setSheet(null)} />}
-    {sheet?.kind === 'genre' && <CalmBrowseSheet title={t(`calm.directions.${sheet.id}.eyebrow`)} kicker={t('journal.genresTitle')} query={{ tag: sheet.query }} picks={sheet.stations} cache={discovery.shelves} source="home-genre" onPlay={onPlay} onSource={openSource} onClose={() => setSheet(null)} />}
+    {sheet?.kind === 'genre' && <CalmBrowseSheet title={t(`calm.directions.${sheet.id}.eyebrow`)} kicker={t('journal.genresTitle')} query={{ tag: sheet.query, tags: sheet.tags, collectionRank: true }} picks={sheet.stations} cache={discovery.shelves} source="home-genre" onPlay={onPlay} onSource={openSource} onClose={() => setSheet(null)} />}
     {source && <CalmSourceSheet station={source} onClose={() => { setSource(null); setSourceFind(null); }} onPlayIntent={() => { if (sourceFind) reportFindAction(sourceFind, 'station', 'home'); }} onPlay={(s) => {
       const queuedIndex = queue.items.findIndex((item) => item.stationuuid === s.stationuuid);
       if (queuedIndex >= 0) queue.playAtIndex(queuedIndex);
@@ -675,8 +684,8 @@ export function CalmHome({ station, stations, discoveryStations, moodRails, onPl
         <CalmCrossroads memory={discovery.crossroad} countries={visit.countries} onOpen={(query, title, picks) => setSheet({ kind: 'trail', query, title, picks })} onPlay={onPlay} onSource={setSource} onMap={openGlobe} />
 
         {visit.genres.length > 0 && <section className="calm-section" data-calm-genres>
-          <div className="calm-heading"><h2>{t('journal.genresTitle')}</h2><button className="calm-text" onClick={() => onSearch('')}>{t('journal.genresAll')} <Icon d={ARROW} /></button></div>
-          <div className="calm-genre-grid">{visit.genres.map((group) => <button key={group.id} className="calm-genre-door" onClick={() => setSheet({ kind: 'genre', id: group.id, query: group.query, stations: group.stations })}><strong>{t(`journal.genreNames.${group.id}`)}</strong><span aria-hidden="true">↗</span></button>)}</div>
+          <div className="calm-heading"><h2>{t('journal.genresTitle')}</h2><button className="calm-text" data-calm-all-genres onClick={openSearchGenres}>{t('journal.genresAll')} <Icon d={ARROW} /></button></div>
+          <div className="calm-genre-grid">{visit.genres.map((group) => <button key={group.id} className="calm-genre-door" onClick={() => setSheet({ kind: 'genre', id: group.id, query: group.query, tags: group.tags, stations: group.stations })}><strong>{t(`journal.genreNames.${group.id}`)}</strong><span aria-hidden="true">↗</span></button>)}</div>
         </section>}
 
       </div>

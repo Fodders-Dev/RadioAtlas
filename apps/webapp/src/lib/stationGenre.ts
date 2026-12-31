@@ -30,14 +30,14 @@ import type { Station, StationLite } from '../types';
 export const GENRE_SLUGS = [
   'pop', 'rock', 'classicRock', 'hardRock', 'metal', 'punk', 'alternative', 'indie',
   'classical', 'opera', 'instrumental', 'piano', 'soundtrack',
-  'jazz', 'smoothJazz', 'blues', 'soul', 'funk', 'disco', 'rnb',
-  'electronic', 'house', 'deepHouse', 'techHouse', 'techno', 'trance', 'drumAndBass', 'dubstep', 'edm',
+  'jazz', 'smoothJazz', 'bossaNova', 'blues', 'soul', 'funk', 'disco', 'rnb',
+  'electronic', 'house', 'deepHouse', 'techHouse', 'techno', 'trance', 'drumAndBass', 'dubstep', 'edm', 'synthwave',
   'ambient', 'chillout', 'downtempo', 'lounge', 'lofi', 'newAge', 'meditation',
   'hipHop', 'rap', 'reggae', 'ska', 'dancehall',
   'dance', 'eurodance', 'hits', 'top40', 'charts', 'oldies', 'retro',
   'sixties', 'seventies', 'eighties', 'nineties', 'twoThousands',
   'country', 'folk', 'bluegrass', 'world', 'latin', 'salsa', 'cumbia', 'bachata', 'reggaeton',
-  'chanson', 'shanson', 'schlager', 'kpop', 'jpop', 'anime', 'bollywood', 'arabic', 'african', 'balkan',
+  'chanson', 'shanson', 'schlager', 'kpop', 'jpop', 'citypop', 'anime', 'bollywood', 'arabic', 'african', 'balkan',
   'gospel', 'christian', 'religious', 'quran',
   'news', 'talk', 'sports', 'culture', 'comedy', 'education', 'audiobook', 'children',
   'easyListening', 'adultContemporary', 'christmas'
@@ -55,47 +55,51 @@ const TAG_TO_GENRE: Record<string, GenreSlug> = {
   'classic rock': 'classicRock', 'classicrock': 'classicRock', 'album rock': 'classicRock',
   'hard rock': 'hardRock', 'hardrock': 'hardRock',
   metal: 'metal', 'heavy metal': 'metal', 'death metal': 'metal', 'black metal': 'metal',
-  'symphonic metal': 'metal', 'nu metal': 'metal', 'metalcore': 'metal',
-  punk: 'punk', 'punk rock': 'punk', 'pop punk': 'punk',
+  'symphonic metal': 'metal', 'nu metal': 'metal', 'metalcore': 'metal', 'метал': 'metal', 'металл': 'metal',
+  punk: 'punk', 'punk rock': 'punk', 'pop punk': 'punk', 'панк': 'punk', 'пост панк': 'punk',
   alternative: 'alternative', 'alternative rock': 'alternative', 'alt rock': 'alternative',
-  grunge: 'alternative',
-  indie: 'indie', 'indie rock': 'indie', 'indie pop': 'indie',
+  grunge: 'alternative', 'альтернатива': 'alternative',
+  indie: 'indie', 'indie rock': 'indie', 'indie pop': 'indie', 'инди': 'indie',
   classical: 'classical', 'classical music': 'classical', 'classic': 'classical',
   baroque: 'classical', symphony: 'classical', orchestra: 'classical', orchestral: 'classical', 'классика': 'classical',
   opera: 'opera',
   instrumental: 'instrumental',
   piano: 'piano',
   soundtrack: 'soundtrack', soundtracks: 'soundtrack', 'film music': 'soundtrack',
-  'movie soundtracks': 'soundtrack',
+  'movie soundtracks': 'soundtrack', 'саундтреки': 'soundtrack',
   jazz: 'jazz', 'jazz music': 'jazz', 'big band': 'jazz', bigband: 'jazz', swing: 'jazz', 'джаз': 'jazz',
   'smooth jazz': 'smoothJazz', smoothjazz: 'smoothJazz',
-  blues: 'blues', 'rhythm and blues': 'rnb',
-  soul: 'soul', 'northern soul': 'soul',
-  funk: 'funk',
-  disco: 'disco',
+  'bossa nova': 'bossaNova', bossanova: 'bossaNova', bossa: 'bossaNova', 'босса нова': 'bossaNova', 'босанова': 'bossaNova',
+  blues: 'blues', 'блюз': 'blues', 'rhythm and blues': 'rnb',
+  soul: 'soul', 'northern soul': 'soul', 'соул': 'soul',
+  funk: 'funk', 'фанк': 'funk',
+  disco: 'disco', 'диско': 'disco',
   rnb: 'rnb', 'r n b': 'rnb', 'r b': 'rnb', 'rhythm blues': 'rnb', urban: 'rnb',
   electronic: 'electronic', electronica: 'electronic', 'electronic music': 'electronic',
-  synthpop: 'electronic', synthwave: 'electronic', idm: 'electronic',
-  house: 'house', 'house music': 'house', 'progressive house': 'house', 'vocal house': 'house',
-  'deep house': 'deepHouse', deephouse: 'deepHouse',
+  synthpop: 'electronic', idm: 'electronic', 'электроника': 'electronic',
+  synthwave: 'synthwave', retrowave: 'synthwave', vaporwave: 'synthwave', 'синтвейв': 'synthwave',
+  house: 'house', 'house music': 'house', 'progressive house': 'house', 'vocal house': 'house', 'хаус': 'house',
+  'deep house': 'deepHouse', deephouse: 'deepHouse', 'дип хаус': 'deepHouse',
   'tech house': 'techHouse',
-  techno: 'techno', 'minimal techno': 'techno',
-  trance: 'trance', 'progressive trance': 'trance', psytrance: 'trance',
-  'drum and bass': 'drumAndBass', 'drum n bass': 'drumAndBass', dnb: 'drumAndBass',
+  techno: 'techno', 'minimal techno': 'techno', 'техно': 'techno',
+  trance: 'trance', 'progressive trance': 'trance', psytrance: 'trance', 'транс': 'trance',
+  'drum and bass': 'drumAndBass', 'drum n bass': 'drumAndBass', 'drum & bass': 'drumAndBass',
+  dnb: 'drumAndBass', 'd b': 'drumAndBass', 'd&b': 'drumAndBass',
+  'драм н бейс': 'drumAndBass', 'драм н бэйс': 'drumAndBass', 'днб': 'drumAndBass',
   'drum bass': 'drumAndBass', jungle: 'drumAndBass', liquid: 'drumAndBass',
-  dubstep: 'dubstep', bass: 'dubstep',
+  dubstep: 'dubstep', bass: 'dubstep', 'дабстеп': 'dubstep',
   edm: 'edm', 'electronic dance music': 'edm', rave: 'edm',
-  ambient: 'ambient', 'ambient music': 'ambient', space: 'ambient', drone: 'ambient',
-  chillout: 'chillout', chill: 'chillout', 'chill out': 'chillout', chillhop: 'chillout',
+  ambient: 'ambient', 'ambient music': 'ambient', space: 'ambient', drone: 'ambient', 'эмбиент': 'ambient',
+  chillout: 'chillout', chill: 'chillout', 'chill out': 'chillout', chillhop: 'chillout', 'чиллаут': 'chillout', 'чилл': 'chillout',
   downtempo: 'downtempo', 'trip hop': 'downtempo', triphop: 'downtempo',
-  lounge: 'lounge', 'bar lounge': 'lounge',
-  'lo fi': 'lofi', lofi: 'lofi', 'lo fi hip hop': 'lofi',
+  lounge: 'lounge', 'bar lounge': 'lounge', 'лаунж': 'lounge',
+  'lo fi': 'lofi', lofi: 'lofi', 'lo fi hip hop': 'lofi', 'лоу фай': 'lofi', 'лоуфай': 'lofi',
   'new age': 'newAge', newage: 'newAge',
   meditation: 'meditation', relax: 'meditation', relaxation: 'meditation', sleep: 'meditation',
   'nature sounds': 'meditation', yoga: 'meditation',
-  'hip hop': 'hipHop', hiphop: 'hipHop', 'hip hop rap': 'hipHop', 'old school hip hop': 'hipHop',
-  rap: 'rap', 'rap music': 'rap',
-  reggae: 'reggae', roots: 'reggae', dub: 'reggae',
+  'hip hop': 'hipHop', hiphop: 'hipHop', 'hip hop rap': 'hipHop', 'old school hip hop': 'hipHop', 'хип хоп': 'hipHop',
+  rap: 'rap', 'rap music': 'rap', 'рэп': 'rap',
+  reggae: 'reggae', roots: 'reggae', dub: 'reggae', 'регги': 'reggae',
   ska: 'ska',
   dancehall: 'dancehall',
   dance: 'dance', 'dance music': 'dance', 'dance hits': 'dance', club: 'dance',
@@ -125,8 +129,8 @@ const TAG_TO_GENRE: Record<string, GenreSlug> = {
   'шансон': 'shanson', shanson: 'shanson',
   schlager: 'schlager', 'volkstumliche musik': 'schlager',
   'k pop': 'kpop', kpop: 'kpop', korean: 'kpop',
-  'j pop': 'jpop', jpop: 'jpop',
-  anime: 'anime', 'video game music': 'anime', chiptune: 'anime',
+  'j pop': 'jpop', jpop: 'jpop', 'city pop': 'citypop', citypop: 'citypop',
+  anime: 'anime', 'video game music': 'anime', chiptune: 'anime', 'чиптюн': 'anime',
   bollywood: 'bollywood', hindi: 'bollywood', desi: 'bollywood', punjabi: 'bollywood',
   arabic: 'arabic', 'arabic music': 'arabic', tarab: 'arabic',
   african: 'african', 'african music': 'african', afrobeat: 'african', afrobeats: 'african',
@@ -209,14 +213,14 @@ export type GenreFamily = 'pop' | 'rock' | 'electronic' | 'jazz' | 'classical' |
 const SLUG_FAMILY: Record<GenreSlug, GenreFamily> = {
   pop: 'pop', rock: 'rock', classicRock: 'rock', hardRock: 'rock', metal: 'rock', punk: 'rock', alternative: 'rock', indie: 'rock',
   classical: 'classical', opera: 'classical', instrumental: 'classical', piano: 'classical', soundtrack: 'classical',
-  jazz: 'jazz', smoothJazz: 'jazz', blues: 'jazz', soul: 'jazz', funk: 'jazz', disco: 'jazz', rnb: 'jazz',
-  electronic: 'electronic', house: 'electronic', deepHouse: 'electronic', techHouse: 'electronic', techno: 'electronic', trance: 'electronic', drumAndBass: 'electronic', dubstep: 'electronic', edm: 'electronic',
+  jazz: 'jazz', smoothJazz: 'jazz', bossaNova: 'world', blues: 'jazz', soul: 'jazz', funk: 'jazz', disco: 'jazz', rnb: 'jazz',
+  electronic: 'electronic', house: 'electronic', deepHouse: 'electronic', techHouse: 'electronic', techno: 'electronic', trance: 'electronic', drumAndBass: 'electronic', dubstep: 'electronic', edm: 'electronic', synthwave: 'electronic',
   ambient: 'chill', chillout: 'chill', downtempo: 'chill', lounge: 'chill', lofi: 'chill', newAge: 'chill', meditation: 'chill',
   hipHop: 'hiphop', rap: 'hiphop', reggae: 'hiphop', ska: 'hiphop', dancehall: 'hiphop',
   dance: 'pop', eurodance: 'pop', hits: 'pop', top40: 'pop', charts: 'pop', oldies: 'pop', retro: 'pop',
   sixties: 'pop', seventies: 'pop', eighties: 'pop', nineties: 'pop', twoThousands: 'pop',
   country: 'world', folk: 'world', bluegrass: 'world', world: 'world', latin: 'world', salsa: 'world', cumbia: 'world', bachata: 'world', reggaeton: 'world',
-  chanson: 'world', shanson: 'world', schlager: 'pop', kpop: 'pop', jpop: 'pop', anime: 'pop', bollywood: 'pop', arabic: 'world', african: 'world', balkan: 'world',
+  chanson: 'world', shanson: 'world', schlager: 'pop', kpop: 'pop', jpop: 'pop', citypop: 'pop', anime: 'pop', bollywood: 'pop', arabic: 'world', african: 'world', balkan: 'world',
   gospel: 'talk', christian: 'talk', religious: 'talk', quran: 'talk',
   news: 'talk', talk: 'talk', sports: 'talk', culture: 'talk', comedy: 'talk', education: 'talk', audiobook: 'talk', children: 'talk',
   easyListening: 'pop', adultContemporary: 'pop', christmas: 'pop'
@@ -226,3 +230,201 @@ export const genreFamilyOfSlug = (slug: GenreSlug | null): GenreFamily | null =>
 
 export const stationGenreFamily = (station: Station | StationLite | null | undefined): GenreFamily | null =>
   genreFamilyOfSlug(stationGenreSlug(station));
+
+export type BrowseGenreCategory = 'main' | 'electronic' | 'hiphop' | 'jazzSoul' | 'calm' | 'world' | 'decades' | 'spoken';
+
+export type BrowseGenreEntry = {
+  id: GenreSlug;
+  queryTag: string;
+  category: BrowseGenreCategory;
+  aliases: readonly string[];
+};
+
+export const BROWSE_GENRE_CATEGORIES: readonly BrowseGenreCategory[] = [
+  'main',
+  'electronic',
+  'hiphop',
+  'jazzSoul',
+  'calm',
+  'world',
+  'decades',
+  'spoken'
+];
+
+// Single curated catalog powering the 1-tap «All genres» picker and reverse
+// search matching. Deliberately balanced across rock/metal/electronic/hip-hop/
+// pop/decades/world/jazz/talk so no single genre leads by default.
+export const BROWSE_GENRE_CATALOG: readonly BrowseGenreEntry[] = [
+  { id: 'pop', queryTag: 'pop', category: 'main', aliases: ['поп', 'pop', 'попса'] },
+  { id: 'rock', queryTag: 'rock', category: 'main', aliases: ['рок', 'rock'] },
+  { id: 'classicRock', queryTag: 'classic rock', category: 'main', aliases: ['классический рок', 'classic rock'] },
+  { id: 'hardRock', queryTag: 'hard rock', category: 'main', aliases: ['хард-рок', 'hard rock'] },
+  { id: 'metal', queryTag: 'metal', category: 'main', aliases: ['метал', 'металл', 'metal', 'heavy metal'] },
+  { id: 'punk', queryTag: 'punk', category: 'main', aliases: ['панк', 'punk', 'пост-панк', 'post punk'] },
+  { id: 'alternative', queryTag: 'alternative', category: 'main', aliases: ['альтернатива', 'alternative', 'grunge', 'гранж'] },
+  { id: 'indie', queryTag: 'indie', category: 'main', aliases: ['инди', 'indie', 'indie rock'] },
+  { id: 'hits', queryTag: 'hits', category: 'main', aliases: ['хиты', 'hits', 'top 40', 'чарты'] },
+
+  { id: 'electronic', queryTag: 'electronic', category: 'electronic', aliases: ['электроника', 'electronic', 'electro'] },
+  { id: 'drumAndBass', queryTag: 'dnb', category: 'electronic', aliases: ['драм-н-бейс', 'драм-н-бэйс', 'днб', 'drum and bass', 'dnb', 'd&b', 'jungle'] },
+  { id: 'techno', queryTag: 'techno', category: 'electronic', aliases: ['техно', 'techno', 'minimal'] },
+  { id: 'house', queryTag: 'house', category: 'electronic', aliases: ['хаус', 'house'] },
+  { id: 'deepHouse', queryTag: 'deep house', category: 'electronic', aliases: ['дип-хаус', 'deep house'] },
+  { id: 'trance', queryTag: 'trance', category: 'electronic', aliases: ['транс', 'trance', 'psytrance'] },
+  { id: 'dubstep', queryTag: 'dubstep', category: 'electronic', aliases: ['дабстеп', 'dubstep'] },
+  { id: 'synthwave', queryTag: 'synthwave', category: 'electronic', aliases: ['синтвейв', 'synthwave', 'retrowave', 'synthpop'] },
+  { id: 'edm', queryTag: 'edm', category: 'electronic', aliases: ['edm', 'rave', 'рейв', 'танцевальная электроника'] },
+  { id: 'dance', queryTag: 'dance', category: 'electronic', aliases: ['танцевальная', 'dance', 'club'] },
+  { id: 'eurodance', queryTag: 'eurodance', category: 'electronic', aliases: ['евродэнс', 'eurodance'] },
+
+  { id: 'hipHop', queryTag: 'hip hop', category: 'hiphop', aliases: ['хип-хоп', 'hip hop', 'hip-hop', 'hiphop'] },
+  { id: 'rap', queryTag: 'rap', category: 'hiphop', aliases: ['рэп', 'реп', 'rap', 'trap', 'трэп'] },
+  { id: 'rnb', queryTag: 'rnb', category: 'hiphop', aliases: ['rnb', 'r&b', 'ар-эн-би', 'ритм-н-блюз'] },
+  { id: 'reggae', queryTag: 'reggae', category: 'hiphop', aliases: ['регги', 'reggae', 'dub', 'даб'] },
+  { id: 'ska', queryTag: 'ska', category: 'hiphop', aliases: ['ска', 'ska'] },
+
+  { id: 'jazz', queryTag: 'jazz', category: 'jazzSoul', aliases: ['джаз', 'jazz', 'swing', 'bebop'] },
+  { id: 'smoothJazz', queryTag: 'smooth jazz', category: 'jazzSoul', aliases: ['смуз-джаз', 'смус-джаз', 'smooth jazz'] },
+  { id: 'blues', queryTag: 'blues', category: 'jazzSoul', aliases: ['блюз', 'blues'] },
+  { id: 'soul', queryTag: 'soul', category: 'jazzSoul', aliases: ['соул', 'soul'] },
+  { id: 'funk', queryTag: 'funk', category: 'jazzSoul', aliases: ['фанк', 'funk', 'groove', 'грув'] },
+  { id: 'disco', queryTag: 'disco', category: 'jazzSoul', aliases: ['диско', 'disco'] },
+  { id: 'bossaNova', queryTag: 'bossa nova', category: 'jazzSoul', aliases: ['босса-нова', 'босанова', 'bossa nova', 'bossanova'] },
+
+  { id: 'ambient', queryTag: 'ambient', category: 'calm', aliases: ['эмбиент', 'ambient'] },
+  { id: 'chillout', queryTag: 'chillout', category: 'calm', aliases: ['чиллаут', 'чилаут', 'чилл', 'chillout', 'chill'] },
+  { id: 'lofi', queryTag: 'lofi', category: 'calm', aliases: ['лоу-фай', 'лоуфай', 'lofi', 'lo-fi'] },
+  { id: 'lounge', queryTag: 'lounge', category: 'calm', aliases: ['лаунж', 'лаундж', 'lounge'] },
+  { id: 'downtempo', queryTag: 'downtempo', category: 'calm', aliases: ['даунтемпо', 'downtempo', 'trip hop'] },
+  { id: 'classical', queryTag: 'classical', category: 'calm', aliases: ['классика', 'classical', 'baroque', 'symphony'] },
+  { id: 'piano', queryTag: 'piano', category: 'calm', aliases: ['фортепиано', 'piano'] },
+  { id: 'instrumental', queryTag: 'instrumental', category: 'calm', aliases: ['инструментал', 'instrumental'] },
+  { id: 'soundtrack', queryTag: 'soundtrack', category: 'calm', aliases: ['саундтреки', 'soundtrack', 'ost', 'киномузыка'] },
+
+  { id: 'folk', queryTag: 'folk', category: 'world', aliases: ['фолк', 'folk', 'народная', 'celtic'] },
+  { id: 'country', queryTag: 'country', category: 'world', aliases: ['кантри', 'country'] },
+  { id: 'world', queryTag: 'world', category: 'world', aliases: ['музыка мира', 'мировая музыка', 'world', 'world music'] },
+  { id: 'latin', queryTag: 'latin', category: 'world', aliases: ['латино', 'латина', 'latin'] },
+  { id: 'salsa', queryTag: 'salsa', category: 'world', aliases: ['сальса', 'salsa'] },
+  { id: 'chanson', queryTag: 'chanson', category: 'world', aliases: ['шансон', 'chanson', 'shanson'] },
+  { id: 'jpop', queryTag: 'jpop', category: 'world', aliases: ['j-pop', 'jpop', 'джей-поп', 'японский поп'] },
+  { id: 'citypop', queryTag: 'citypop', category: 'world', aliases: ['сити-поп', 'city pop', 'citypop'] },
+  { id: 'kpop', queryTag: 'kpop', category: 'world', aliases: ['k-pop', 'kpop', 'кей-поп'] },
+  { id: 'anime', queryTag: 'anime', category: 'world', aliases: ['аниме', 'anime', 'chiptune', 'чиптюн', 'игровая музыка'] },
+
+  { id: 'sixties', queryTag: '60s', category: 'decades', aliases: ['60-е', '60s', 'шестидесятые'] },
+  { id: 'seventies', queryTag: '70s', category: 'decades', aliases: ['70-е', '70s', 'семидесятые'] },
+  { id: 'eighties', queryTag: '80s', category: 'decades', aliases: ['80-е', '80s', 'восьмидесятые'] },
+  { id: 'nineties', queryTag: '90s', category: 'decades', aliases: ['90-е', '90s', 'девяностые'] },
+  { id: 'twoThousands', queryTag: '2000s', category: 'decades', aliases: ['2000-е', '00s', '2000s', 'нулевые', 'двухтысячные'] },
+  { id: 'oldies', queryTag: 'oldies', category: 'decades', aliases: ['ретро', 'oldies', 'retro', 'золотые хиты'] },
+
+  { id: 'news', queryTag: 'news', category: 'spoken', aliases: ['новости', 'news'] },
+  { id: 'talk', queryTag: 'talk', category: 'spoken', aliases: ['разговорное', 'talk'] },
+  { id: 'sports', queryTag: 'sports', category: 'spoken', aliases: ['спорт', 'sports'] },
+  { id: 'culture', queryTag: 'culture', category: 'spoken', aliases: ['культура', 'culture'] },
+  { id: 'comedy', queryTag: 'comedy', category: 'spoken', aliases: ['юмор', 'комедия', 'comedy'] },
+  { id: 'children', queryTag: 'children', category: 'spoken', aliases: ['детское', 'children', 'kids'] }
+];
+
+export const normalizeSearchGenre = (value: string): string =>
+  value
+    .toLowerCase()
+    .replace(/ё/g, 'е')
+    .replace(/[^\p{L}\p{N}&+]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+export const isBrowseGenreTag = (tag: string): boolean => {
+  const norm = normalizeSearchGenre(tag);
+  return BROWSE_GENRE_CATALOG.some(
+    (entry) => normalizeSearchGenre(entry.queryTag) === norm
+  );
+};
+
+export const matchTagTerm = (normalizedTag: string, normalizedTerm: string): boolean => {
+  if (!normalizedTag || !normalizedTerm) return false;
+  if (normalizedTag === normalizedTerm) return true;
+  const termWords = normalizedTerm.split(' ');
+  if (termWords.length === 1) {
+    return normalizedTag.split(' ').includes(normalizedTerm);
+  }
+  return ` ${normalizedTag} `.includes(` ${normalizedTerm} `);
+};
+
+const normalizeStationNameKey = (name: string): string =>
+  name
+    .toLowerCase()
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+
+// Rank stations strictly by how strongly they match acceptedTags:
+// specialized stations with primary-tag matches beat broad multi-genre hubs
+// like BBC Radio 6 Music, mirrors are deduplicated, and excludeIds are pushed
+// behind fresh picks so neighboring collections open with distinct #1 stations.
+export const rankStationsForTags = <T extends StationLite>(
+  stations: readonly T[],
+  acceptedTags: readonly string[],
+  options?: { excludeIds?: ReadonlySet<string>; exactOnly?: boolean }
+): T[] => {
+  const targets = acceptedTags.map(normalizeSearchGenre).filter(Boolean);
+  if (!targets.length) return [];
+  const scored: Array<{ station: T; score: number; excluded: boolean; idx: number }> = [];
+
+  for (let idx = 0; idx < stations.length; idx += 1) {
+    const station = stations[idx]!;
+    const rawTags = (station.tags || '')
+      .split(',')
+      .map(normalizeSearchGenre)
+      .filter(Boolean);
+    if (!rawTags.length) continue;
+
+    let bestTier = 0;
+    let bestIndex = -1;
+    for (let i = 0; i < rawTags.length; i += 1) {
+      const stTag = rawTags[i]!;
+      for (const target of targets) {
+        let tier = 0;
+        if (stTag === target) {
+          tier = i === 0 ? 100 : i <= 2 ? 60 : 25;
+        } else if (!options?.exactOnly && matchTagTerm(stTag, target)) {
+          tier = i === 0 ? 50 : 25;
+        }
+        if (tier > bestTier) {
+          bestTier = tier;
+          bestIndex = i;
+        }
+      }
+    }
+    if (bestTier === 0) continue;
+
+    let score = bestTier;
+    if (rawTags.length <= 3) score += 30;
+    else if (rawTags.length >= 6 && bestIndex > 0) score -= 20;
+    if (station.lastcheckok === 1) score += 10;
+    else if (station.lastcheckok === 0) score -= 50;
+    if ((station.bitrate || 0) >= 128) score += 5;
+    if ((station.url_resolved || station.url || '').startsWith('https://')) score += 5;
+    if (station.country?.trim()) score += 3;
+
+    const excluded = Boolean(options?.excludeIds?.has(station.stationuuid));
+    scored.push({ station, score, excluded, idx });
+  }
+
+  scored.sort((a, b) =>
+    Number(a.excluded) - Number(b.excluded) ||
+    b.score - a.score ||
+    a.idx - b.idx
+  );
+
+  const seenNames = new Set<string>();
+  const out: T[] = [];
+  for (const entry of scored) {
+    const nameKey = normalizeStationNameKey(entry.station.name || '');
+    if (nameKey && seenNames.has(nameKey)) continue;
+    if (nameKey) seenNames.add(nameKey);
+    out.push(entry.station);
+  }
+  return out;
+};

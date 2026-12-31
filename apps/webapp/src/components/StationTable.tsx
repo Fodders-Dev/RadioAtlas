@@ -16,6 +16,9 @@ import { observeStationNowPlaying } from '../lib/nowPlaying';
 import { getDeviceProfile } from '../lib/deviceProfile';
 import type { StationLite } from '../types';
 import { normalizeStationName, stationLocation, stationTags } from '../lib/stationUtils';
+import { CALM_PREVIEW } from '../lib/calmPreview';
+import { localizedCountry } from '../lib/countryName';
+import { formatLocalizedStationTags } from '../lib/musicShowcaseFilter';
 import { getStationBadgeState, type StationBadgeState } from '../lib/stationStatusBadge';
 import { normalizeTrustedTrackTitle, resolveNowPlayingTrust } from '../lib/trackTrust';
 import { useLibrary, usePlayback } from '../state/RadioContext';
@@ -116,7 +119,7 @@ const StationTableRow = memo(({
   onToggleHidden,
   onShare
 }: StationTableRowProps) => {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const rowRef = useRef<HTMLDivElement | null>(null);
   const lowPower = getDeviceProfile().lowPower;
   const shouldWatchViewport = nowPlayingMode === 'viewport';
@@ -180,14 +183,20 @@ const StationTableRow = memo(({
   };
   const isActivePlaying = Boolean(active && activePlayback?.player.isPlaying);
   const playLabel = isActivePlaying ? t('common.pause') : t('common.play');
-  const locationLabel = stationLocation(station);
-  const tagsLabel = stationTags(station);
-  const compactTags = (station.tags || '')
-    .split(',')
-    .map((tag) => tag.trim())
-    .filter(Boolean)
-    .slice(0, 2)
-    .join(' · ');
+  const locationLabel = CALM_PREVIEW
+    ? [station.state?.trim(), localizedCountry(station, locale)].filter(Boolean).join(', ') || stationLocation(station)
+    : stationLocation(station);
+  const tagsLabel = CALM_PREVIEW
+    ? formatLocalizedStationTags(station.tags, locale, 2, station.name).join(' · ')
+    : stationTags(station);
+  const compactTags = CALM_PREVIEW
+    ? formatLocalizedStationTags(station.tags, locale, 2, station.name).join(' · ')
+    : (station.tags || '')
+        .split(',')
+        .map((tag) => tag.trim())
+        .filter(Boolean)
+        .slice(0, 2)
+        .join(' · ');
 
   const toggleStation = () => {
     if (active && activePlayback) {
@@ -487,7 +496,7 @@ const StationRowActionsSheet = ({
   onShare,
   onToggleHidden
 }: StationRowActionsSheetProps) => {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const rootRef = useRef<HTMLDivElement | null>(null);
   const titleId = useId();
   useDialog(rootRef, { isOpen: true, onClose });
@@ -697,7 +706,7 @@ export const StationTable = ({
   nowPlayingMode = 'active-only',
   sourceLabelFor
 }: StationTableProps) => {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
 
   // Subscribe to the playback + library contexts ONCE here, then hand
   // each row only the primitive slices it needs. Previously every

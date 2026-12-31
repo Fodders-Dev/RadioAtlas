@@ -528,9 +528,10 @@ test('journal Home: a story pages the real catalogue, a source opens on the Glob
   await expect(sheet.locator('.calm-station-row')).toHaveCount(3);
   await expect(sheet.locator('.calm-destination')).toHaveCount(6);
   await sheet.locator('.calm-more').click();
-  await expect(sheet.locator('.calm-destination')).toHaveCount(30);
+  // 3 starters remain above the shelf (deduplicated out of the 30-item page).
+  await expect(sheet.locator('.calm-destination')).toHaveCount(27);
   await sheet.locator('.calm-more').click();
-  await expect(sheet.locator('.calm-destination')).toHaveCount(35);
+  await expect(sheet.locator('.calm-destination')).toHaveCount(32);
   await expect(sheet.locator('.calm-more')).toHaveCount(0);
   // Only the sheet's pages (limit 30): the crossroads block asks for six of
   // the same tag on its own when it scrolls into view.
@@ -587,9 +588,9 @@ test('a failed catalogue page shows a retry inside the story and keeps the air',
   await expect(sheet.locator('.calm-shelf-footer')).toContainText('Не удалось загрузить');
   await expect(sheet.locator('.calm-destination')).toHaveCount(6);
   await sheet.locator('.calm-more').click();
-  await expect(sheet.locator('.calm-destination')).toHaveCount(30);
+  await expect(sheet.locator('.calm-destination')).toHaveCount(27);
   await sheet.locator('.calm-more').click();
-  await expect(sheet.locator('.calm-destination')).toHaveCount(35);
+  await expect(sheet.locator('.calm-destination')).toHaveCount(32);
   expect(await audioSrc(page)).toBe(source);
 });
 

@@ -5,6 +5,13 @@ import {
   type RegionLocation
 } from './russianRegions.js';
 import { DEAD_STREAM_IDS } from './deadStreams.js';
+import {
+  expandTagFilterTerms,
+  normalizeGenreLookup,
+  resolveQueryGenreAliases,
+  scoreStationGenreMatch,
+  stationMatchesAnyTag
+} from './genreAliases.js';
 import { stationGenreFamily, type GenreFamily } from './genreFamily.js';
 import { dedupeByBroadcaster } from './stationIdentity.js';
 import { createSummaryCache } from './summaryCache.js';
@@ -89,11 +96,11 @@ type CatalogSearchFilters = {
   cursor: number;
   seed?: number;
   // Opt-in (AI/Лира path only): order a typed-q search by genre RELEVANCE blended
-  // with quality, instead of quality-only. Fixes «мимо» picks where a bare-genre
-  // `q` substring-matched the whole catalog and popularity alone chose the winner
-  // (e.g. soul → generic, pop → global grab-bag). The HTTP catalog/search route
-  // leaves this unset so the Search screen's ordering is unchanged.
+  // with quality, instead of quality-only.
   relevance?: boolean;
+  // Opt-in (curated shelf/collection path): rank strictly by primary-tag
+  // specialization via scoreStationGenreMatch and deduplicate mirrors.
+  collectionRank?: boolean;
 };
 
 const PROFILE_CACHE_TTL_MS = 1000 * 60 * 5;
@@ -780,17 +787,45 @@ export const attachSearchIndex = (stations: CatalogStation[]): CatalogStation[] 
 
 export const buildSearchResponse = (stations: CatalogStation[], filters: CatalogSearchFilters) => {
   const mood = filters.mood ? MOOD_DEFINITIONS.find(item => item.id === filters.mood) : undefined;
-  const tagTerms = filters.tagAliases?.slice(0,8).map(tag=>tag.trim().toLowerCase()).filter(Boolean);
+  const tagTerms = filters.tagAliases?.slice(0, 8).map(tag => tag.trim().toLowerCase()).filter(Boolean);
+  const queryGenre = filters.q ? resolveQueryGenreAliases(filters.q) : null;
+  const expandedTag = !tagTerms?.length && filters.tag ? expandTagFilterTerms(filters.tag) : [];
   const filtered = stations.filter((station) => {
     if (filters.mood && (!mood || !mood.tags.some(tag => stationTagSet(station).has(tag)))) return false;
-    // q-haystack stays gated behind the && — a no-q browse never touches it.
-    if (filters.q && !searchHaystackOf(station).includes(filters.q)) return false;
+    if (filters.q) {
+      const hayHit = searchHaystackOf(station).includes(filters.q);
+      if (!hayHit) {
+        if (!queryGenre) return false;
+        const stTags = searchTagsOf(station);
+        if (
+          !stationMatchesAnyTag(stTags, queryGenre.exactTags) &&
+          !stationMatchesAnyTag(stTags, queryGenre.relatedTags)
+        ) {
+          return false;
+        }
+      }
+    }
     if (filters.country && normalizeKey(searchCountryOf(station)) !== normalizeKey(filters.country)) {
       return false;
     }
     if (filters.language && searchLanguageOf(station) !== filters.language) return false;
-    if (tagTerms?.length ? !tagTerms.some(tag=>searchTagsOf(station).includes(tag))
-      : filters.tag && !(filters.tagExact ? searchTagsOf(station).includes(filters.tag) : searchTagTextOf(station).includes(filters.tag))) return false;
+    if (tagTerms?.length) {
+      if (filters.collectionRank) {
+        if (!stationMatchesAnyTag(searchTagsOf(station), tagTerms)) return false;
+      } else if (!tagTerms.some(tag => searchTagsOf(station).includes(tag))) {
+        return false;
+      }
+    } else if (filters.tag) {
+      const stTags = searchTagsOf(station);
+      if (expandedTag.length > 1) {
+        const hit =
+          stationMatchesAnyTag(stTags, expandedTag) ||
+          (!filters.tagExact && searchTagTextOf(station).includes(filters.tag));
+        if (!hit) return false;
+      } else if (!(filters.tagExact ? stTags.includes(filters.tag) : searchTagTextOf(station).includes(filters.tag))) {
+        return false;
+      }
+    }
     if (filters.continent && searchContinentOf(station) !== filters.continent) return false;
     return true;
   });
@@ -823,36 +858,87 @@ export const buildSearchResponse = (stations: CatalogStation[], filters: Catalog
     continentCounts.set(continent, (continentCounts.get(continent) || 0) + 1);
   });
 
-  const nextCursor =
-    filters.cursor + filters.limit < filtered.length ? String(filters.cursor + filters.limit) : null;
-
-  // Ordinary typed search remains quality-first. Browse/filter-only search uses
-  // a per-session seeded order inside a large healthy-quality head pool. The
-  // opt-in AI/Лира path ranks known relevance evidence first, then quality within
-  // that tier; a catalogue-confirmed failed stream always sinks below others.
-  // An empty opt-in browse still uses the seeded browse order.
-  const wantsRelevance = Boolean(filters.relevance && (filters.q || filters.tag));
-  const ranked = wantsRelevance
+  // Three distinct ranking modes:
+  // 1. Curated collectionRank (collection shelves): specialize-first genre
+  //    scoring + mirror deduplication so BBC Radio 6 Music never tops 4 shelves.
+  // 2. AI/Лира opt-in relevance: exact legacy computeSearchRelevance scoring
+  //    (preserves catalog.searchRanking and semanticSearch contracts verbatim).
+  // 3. Ordinary UI search: quality-first for direct matches, with alias-only
+  //    rescues ranked by genre match (exact name matches stay on top).
+  const activeTagTargets = tagTerms?.length
+    ? tagTerms
+    : expandedTag.length
+      ? expandedTag
+      : filters.tag
+        ? [filters.tag]
+        : [];
+  const wantsCollectionRank = Boolean(filters.collectionRank && activeTagTargets.length);
+  const wantsRelevance = Boolean(!wantsCollectionRank && filters.relevance && (filters.q || filters.tag));
+  const rankedRaw = wantsCollectionRank
     ? filtered
-        .map((station) => ({ station, relevance: tagTerms?.length
-          ? Math.max(...tagTerms.map(tag=>computeSearchRelevance(station,filters.q,tag)))
-          : computeSearchRelevance(station, filters.q, filters.tag) }))
+        .map((station) => ({
+          station,
+          score: scoreStationGenreMatch(searchTagsOf(station), activeTagTargets)
+        }))
         .sort((left, right) => {
           const leftFailed = left.station.lastcheckok === 0 ? 1 : 0;
           const rightFailed = right.station.lastcheckok === 0 ? 1 : 0;
           return leftFailed - rightFailed ||
-            right.relevance - left.relevance ||
+            right.score - left.score ||
             searchQualityOf(right.station) - searchQualityOf(left.station);
         })
         .map((entry) => entry.station)
-    : filters.q
-      ? [...filtered].sort((left, right) => searchQualityOf(right) - searchQualityOf(left))
-      : seededSearchBrowseOrder(filtered, filters.seed, filters.limit);
+    : wantsRelevance
+      ? filtered
+          .map((station) => ({
+            station,
+            relevance: tagTerms?.length
+              ? Math.max(...tagTerms.map(tag => computeSearchRelevance(station, filters.q, tag)))
+              : computeSearchRelevance(station, filters.q, filters.tag)
+          }))
+          .sort((left, right) => {
+            const leftFailed = left.station.lastcheckok === 0 ? 1 : 0;
+            const rightFailed = right.station.lastcheckok === 0 ? 1 : 0;
+            return leftFailed - rightFailed ||
+              right.relevance - left.relevance ||
+              searchQualityOf(right.station) - searchQualityOf(left.station);
+          })
+          .map((entry) => entry.station)
+      : filters.q && queryGenre
+        ? [...filtered].sort((left, right) => {
+            const leftFailed = left.lastcheckok === 0 ? 1 : 0;
+            const rightFailed = right.lastcheckok === 0 ? 1 : 0;
+            if (leftFailed !== rightFailed) return leftFailed - rightFailed;
+            const normQ = normalizeGenreLookup(filters.q);
+            const leftName = normalizeGenreLookup(left.name || '').includes(normQ) ? 1 : 0;
+            const rightName = normalizeGenreLookup(right.name || '').includes(normQ) ? 1 : 0;
+            if (leftName !== rightName) return rightName - leftName;
+            const leftHay = searchHaystackOf(left).includes(filters.q) ? 1 : 0;
+            const rightHay = searchHaystackOf(right).includes(filters.q) ? 1 : 0;
+            if (leftHay !== rightHay) return rightHay - leftHay;
+            if (!leftHay && !rightHay) {
+              const leftScore = scoreStationGenreMatch(searchTagsOf(left), queryGenre.exactTags, queryGenre.relatedTags);
+              const rightScore = scoreStationGenreMatch(searchTagsOf(right), queryGenre.exactTags, queryGenre.relatedTags);
+              if (leftScore !== rightScore) return rightScore - leftScore;
+            }
+            return searchQualityOf(right) - searchQualityOf(left);
+          })
+        : filters.q
+          ? [...filtered].sort((left, right) => searchQualityOf(right) - searchQualityOf(left))
+          : seededSearchBrowseOrder(filtered, filters.seed, filters.limit);
+
+  const ranked = wantsCollectionRank
+    ? dedupeByBroadcaster(rankedRaw, searchQualityOf)
+    : rankedRaw;
+
+  const total = ranked === rankedRaw ? filtered.length : ranked.length;
+  const pageNextCursor =
+    filters.cursor + filters.limit < total ? String(filters.cursor + filters.limit) : null;
 
   return {
     items: ranked.slice(filters.cursor, filters.cursor + filters.limit).map(toStationLite),
-    total: filtered.length,
-    nextCursor,
+    total,
+    nextCursor: pageNextCursor,
     facets: {
       countries: Array.from(countryCounts.entries())
         .sort(

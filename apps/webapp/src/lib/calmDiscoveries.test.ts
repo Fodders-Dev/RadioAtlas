@@ -8,12 +8,12 @@ describe('catalogue-backed discovery directions', () => {
     const input = [station('a', 'jazz,ambient'), station('b', 'jazz'), station('c', 'ambient'), station('d', 'classic rock')];
     const groups = calmGenreGroups(input);
     expect(groups.find(g => g.id === 'jazz')?.stations.map(s => s.stationuuid)).toEqual(['a', 'b']);
-    expect(groups.find(g => g.id === 'ambient')?.stations.map(s => s.stationuuid)).toEqual(['a', 'c']);
+    expect(groups.find(g => g.id === 'ambient')?.stations.map(s => s.stationuuid)).toEqual(['c', 'a']);
     expect(groups.find(g => g.id === 'rock')?.stations.map(s => s.stationuuid)).toEqual(['d']);
     expect(groups.some(g => g.id === 'metal')).toBe(false);
   });
   it('only offers a direction when a station actually carries its genre', () => {
-    expect(calmDiscoveries([station('chip', ' Chiptune,8-bit'), station('talk', 'talk,news')])).toEqual([
+    expect(calmDiscoveries([station('chip', ' Chiptune,8-bit'), station('talk', 'talk,news')])).toMatchObject([
       { id: 'pixels', query: 'chiptune', station: station('chip', ' Chiptune,8-bit') }
     ]);
     expect(calmDiscoveries([station('almost', 'popcorn,ambient talk')])).toEqual([]);

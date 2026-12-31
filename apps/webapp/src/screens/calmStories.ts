@@ -1,5 +1,6 @@
 import type { StationLite } from '../types';
 import type { CatalogMoodRail } from '../domain/contracts';
+import { rankStationsForTags } from '../lib/stationGenre';
 
 // Editorial framing over REAL catalogue queries — the A4 «Журнал» stories. A
 // story is a poster, a locale key and a catalogue filter; its stations always
@@ -13,15 +14,34 @@ export type CalmStory = {
   art: PosterArt;
   // Locale key under calm.journal.stories.<key>.{kicker,title,copy}
   copyKey: string;
-  query: { tag?: string; mood?: string };
+  query: { tag?: string; tags?: string[]; mood?: string; relevance?: boolean; collectionRank?: boolean };
   // Which loaded stations may open the story before the catalogue answers.
-  match?: RegExp;
+  // Mirrors query.tags so first page and «Ещё станции» use one exact contract.
+  matchTags?: readonly string[];
 };
 
 const TAG_STORIES: CalmStory[] = [
-  { id: 'jazz', art: 'jazz', copyKey: 'jazz', query: { tag: 'jazz' }, match: /^(jazz|acid jazz|smooth jazz|swing)$/i },
-  { id: 'groove', art: 'groove', copyKey: 'groove', query: { tag: 'funk' }, match: /^(funk|soul|groove|disco)$/i },
-  { id: 'world', art: 'world', copyKey: 'world', query: { tag: 'world music' }, match: /^(world|world music|traditional|folk)$/i }
+  {
+    id: 'jazz',
+    art: 'jazz',
+    copyKey: 'jazz',
+    query: { tag: 'jazz', tags: ['jazz', 'smooth jazz', 'acid jazz', 'swing', 'bebop'], collectionRank: true },
+    matchTags: ['jazz', 'smooth jazz', 'acid jazz', 'swing', 'bebop']
+  },
+  {
+    id: 'groove',
+    art: 'groove',
+    copyKey: 'groove',
+    query: { tag: 'funk', tags: ['funk', 'soul', 'groove', 'disco'], collectionRank: true },
+    matchTags: ['funk', 'soul', 'groove', 'disco']
+  },
+  {
+    id: 'world',
+    art: 'world',
+    copyKey: 'world',
+    query: { tag: 'world music', tags: ['world', 'world music', 'traditional', 'folk'], collectionRank: true },
+    matchTags: ['world', 'world music', 'traditional', 'folk']
+  }
 ];
 
 const MOOD_STORIES: Record<string, { art: PosterArt; copyKey: string }> = {
@@ -31,11 +51,22 @@ const MOOD_STORIES: Record<string, { art: PosterArt; copyKey: string }> = {
   'mood-workout': { art: 'groove', copyKey: 'workout' }
 };
 
-export const storyStations = (story: CalmStory, pool: StationLite[], rails: CatalogMoodRail[]): StationLite[] => {
-  if (story.query.mood) return rails.find((rail) => rail.id === story.query.mood)?.stations ?? [];
-  const match = story.match;
-  if (!match) return [];
-  return pool.filter((station) => station.tags.split(',').some((tag) => match.test(tag.trim())));
+export const storyStations = (
+  story: CalmStory,
+  pool: StationLite[],
+  rails: CatalogMoodRail[],
+  excludeIds?: ReadonlySet<string>
+): StationLite[] => {
+  if (story.query.mood) {
+    const stations = rails.find((rail) => rail.id === story.query.mood)?.stations ?? [];
+    if (!excludeIds?.size) return stations;
+    const fresh = stations.filter((s) => !excludeIds.has(s.stationuuid));
+    const rest = stations.filter((s) => excludeIds.has(s.stationuuid));
+    return [...fresh, ...rest];
+  }
+  const tags = story.matchTags ?? story.query.tags ?? (story.query.tag ? [story.query.tag] : []);
+  if (!tags.length) return [];
+  return rankStationsForTags(pool, tags, { excludeIds });
 };
 
 // UTC day number: the cover changes once a day, not on every reload, so the

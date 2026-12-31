@@ -30,6 +30,9 @@ import { resolveCachedStation, shouldCacheStationLookup } from '../lib/stationCa
 
 type SearchStationsInput = {
   tagExact?: boolean;
+  tags?: string[];
+  relevance?: boolean;
+  collectionRank?: boolean;
   q?: string;
   country?: string;
   language?: string;
@@ -186,6 +189,9 @@ const collectSummaryStations = (summary: CatalogSummary) => [
 
 const normalizeSearchCacheInput = (input: SearchStationsInput) => ({
   ...(input.tagExact ? { tagExact: true } : {}),
+  ...(input.tags?.length ? { tags: input.tags.map((t) => t.trim().toLowerCase()).filter(Boolean) } : {}),
+  ...(input.relevance ? { relevance: true } : {}),
+  ...(input.collectionRank ? { collectionRank: true } : {}),
   q: input.q?.trim() || '',
   country: input.country?.trim() || '',
   language: input.language?.trim() || '',
@@ -401,6 +407,9 @@ export const CatalogProvider = ({ children }: { children: ReactNode }) => {
       if (input.language?.trim()) params.set('language', input.language.trim());
       if (input.tag?.trim()) params.set('tag', input.tag.trim());
       if (input.tagExact) params.set('tagExact', '1');
+      if (input.tags?.length) params.set('tags', input.tags.map((t) => t.trim().toLowerCase()).filter(Boolean).slice(0, 8).join(','));
+      if (input.relevance) params.set('relevance', '1');
+      if (input.collectionRank) params.set('collectionRank', '1');
       if (input.mood?.trim()) params.set('mood', input.mood.trim());
       if (input.continent?.trim()) params.set('continent', input.continent.trim());
       params.set('limit', String(input.limit || 50));

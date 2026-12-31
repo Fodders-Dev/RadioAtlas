@@ -8,13 +8,13 @@ import { StationArtwork } from '../components/StationArtwork';
 
 // One source in a list: the name opens the source, ▶ plays it. Two targets, two
 // meanings — the A4 row.
-export function CalmStationRow({ station, onPlay, onOpen }: { station: StationLite; onPlay: () => void; onOpen: () => void }) {
+export function CalmStationRow({ station, onPlay, onOpen, focusTags }: { station: StationLite; onPlay: () => void; onOpen: () => void; focusTags?: readonly string[] }) {
   const { t, locale } = useLocale();
   const { player } = usePlayback();
   const name = normalizeStationName(station.name);
   const current = (player.current ?? player.pending)?.stationuuid === station.stationuuid;
   const playing = current && player.isPlaying;
-  const tags = formatLocalizedStationTags(station.tags, locale, 2, station.name).join(' · ');
+  const tags = formatLocalizedStationTags(station.tags, locale, 2, station.name, focusTags).join(' · ');
   return <div className="calm-station-row" data-station-row={station.stationuuid} data-current={current || undefined}>
     <button className="calm-source-open" onClick={onOpen} aria-label={t('journal.sourceOpen', { name })}>
       <StationArtwork station={station} size="sm" className="calm-row-art" />

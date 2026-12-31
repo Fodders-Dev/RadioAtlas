@@ -178,8 +178,17 @@ const RU_TAG_LABELS: Record<string, string> = {
   dubstep: 'Дабстеп',
   'drum and bass': 'Драм-н-бейс',
   'drum & bass': 'Драм-н-бейс',
+  'drum n bass': 'Драм-н-бейс',
   dnb: 'Драм-н-бейс',
+  'd&b': 'Драм-н-бейс',
   jungle: 'Джангл',
+  bossanova: 'Босса-нова',
+  chanson: 'Шансон',
+  shanson: 'Шансон',
+  chiptune: 'Чиптюн',
+  retrowave: 'Ретровейв',
+  traditional: 'Традиционная',
+  ethnic: 'Этно',
   classical: 'Классика',
   'classical music': 'Классика',
   baroque: 'Барокко',
@@ -383,9 +392,22 @@ export const formatLocalizedStationTags = (
   rawTags: string | undefined | null,
   locale: string,
   maxCount = 2,
-  stationName?: string
+  stationName?: string,
+  focusTags?: readonly string[]
 ): string[] => {
-  const parts = splitTags(rawTags).flatMap(expandSpaceSeparatedDump);
+  const rawParts = splitTags(rawTags).flatMap(expandSpaceSeparatedDump);
+  const focusNormalized = focusTags?.length
+    ? focusTags.map((t) => foldIdentity(t)).filter(Boolean)
+    : null;
+  const parts = focusNormalized?.length
+    ? [...rawParts].sort((a, b) => {
+        const fa = foldIdentity(a);
+        const fb = foldIdentity(b);
+        const hitA = focusNormalized.some((f) => fa === f || ` ${fa} `.includes(` ${f} `)) ? 0 : 1;
+        const hitB = focusNormalized.some((f) => fb === f || ` ${fb} `.includes(` ${f} `)) ? 0 : 1;
+        return hitA - hitB;
+      })
+    : rawParts;
   const foldedStation = stationName ? foldIdentity(stationName) : '';
   const stationWords = foldedStation ? new Set(foldedStation.split(' ').filter((w) => w.length >= 3)) : null;
   const seen = new Set<string>();

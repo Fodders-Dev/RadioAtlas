@@ -73,9 +73,10 @@
   padding: 24px 22px;
   border-radius: 24px;
   border: 1px solid var(--pass-line);
-  background:
-    radial-gradient(ellipse at 92% 8%, var(--pass-glow), transparent 58%),
-    linear-gradient(145deg, var(--pass-top), var(--pass-bottom));
+  background-color: var(--pass-top, #f9f1e2);
+  background-image:
+    radial-gradient(ellipse at 92% 8%, var(--pass-glow, transparent), transparent 58%),
+    linear-gradient(145deg, var(--pass-top, #f9f1e2), var(--pass-bottom, #ece0c7));
   color: var(--pass-ink);
   box-shadow: 0 20px 42px -28px rgba(0, 0, 0, 0.45);
 }
@@ -452,6 +453,7 @@
 .passport-edition-obi {
   --pass-top: #f4ecd9;
   --pass-bottom: #ebe0c6;
+  --pass-glow: rgba(198, 57, 40, 0.08);
   --pass-ink: #1b1918;
   --pass-muted: #5a5248;
   --pass-accent: #c63928;
@@ -617,6 +619,7 @@
 .passport-edition-airmail {
   --pass-top: #fcf7eb;
   --pass-bottom: #f2ead8;
+  --pass-glow: rgba(29, 59, 102, 0.08);
   --pass-ink: #1b283d;
   --pass-muted: #566378;
   --pass-accent: #b6362c;

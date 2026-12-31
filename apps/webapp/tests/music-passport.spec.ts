@@ -316,3 +316,48 @@ test('Musical Passport shows honest empty state when there are no finds yet', as
   await page.locator('[data-library-passport-entry]').click();
   await expect(page.locator('[data-passport-empty]')).toBeVisible();
 });
+
+test('Musical Passport renders opaque readable card backgrounds for all 7 editions on dark theme aurora-field', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockStations(page);
+  await installMediaMocks(page);
+  const tokyo = stations.find((s) => s.country === 'Japan') ?? stations[0];
+  const decTs = Date.UTC(2026, 11, 18, 19);
+  await seedRadioState(page, {
+    activeSection: 'library',
+    favorites: [tokyo],
+    trackHistory: [
+      { id: 'dark-1', stationId: tokyo.stationuuid, stationName: tokyo.name, track: 'Fishmans — Night Cruising', timestamp: decTs }
+    ]
+  });
+  await page.addInitScript(() => {
+    window.localStorage.setItem('radio:theme-id:v1', 'aurora-field');
+  });
+  await page.goto('/?calm=1');
+  await page.evaluate(() => {
+    document.documentElement.dataset.theme = 'aurora-field';
+  });
+  await page.locator('[data-library-passport-entry]').click();
+  await expect(page.locator('[data-music-passport]')).toBeVisible();
+
+  const allStyles = ['paper', 'night-earth', 'vinyl-gold', 'aurora-ink', 'obi-strip', 'air-mail', 'brass-atlas'] as const;
+  for (const style of allStyles) {
+    await page.locator(`[data-passport-style-option="${style}"]`).click();
+    const card = page.locator('[data-passport-card]');
+    await expect(card).toHaveAttribute('data-passport-style', style);
+    const painted = await card.evaluate((el) => {
+      const cs = getComputedStyle(el);
+      return { backgroundColor: cs.backgroundColor, backgroundImage: cs.backgroundImage };
+    });
+    expect(painted.backgroundColor, `${style} backgroundColor must not be transparent`).not.toBe('rgba(0, 0, 0, 0)');
+    expect(painted.backgroundColor, `${style} backgroundColor must not be transparent`).not.toBe('transparent');
+    expect(painted.backgroundImage, `${style} backgroundImage must be valid`).not.toBe('none');
+    if (style === 'obi-strip' || style === 'air-mail') {
+      const rgb = painted.backgroundColor.match(/\d+/g)?.map(Number) || [];
+      expect(rgb.length, `${style} rgb channels`).toBeGreaterThanOrEqual(3);
+      expect(rgb[0], `${style} red channel`).toBeGreaterThan(220);
+      expect(rgb[1], `${style} green channel`).toBeGreaterThan(210);
+      expect(rgb[2], `${style} blue channel`).toBeGreaterThan(180);
+    }
+  }
+});
