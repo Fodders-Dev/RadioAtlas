@@ -106,14 +106,14 @@ test('Home memory card recalls a real saved find, starts its station, stays stab
 
   // Explicit play from memory card tunes that exact station.
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
-  const cardDocY = () => card.evaluate((el) => Math.round(el.getBoundingClientRect().top + window.scrollY));
-  const memoryBeforeY = await cardDocY();
   await page.locator('[data-home-memory-play]').click();
   await expect.poll(() => page.evaluate(() => document.querySelector('audio')?.getAttribute('src') || null)).toBe(tokyoStation.url_resolved);
   await expect(card).toHaveAttribute('data-memory-playing', 'true');
 
   // Saving a track on Home never shifts the memory card in the document.
   await expect(page.locator('[data-stage-catch-track]')).toBeVisible();
+  const cardDocY = () => card.evaluate((el) => Math.round(el.getBoundingClientRect().top + window.scrollY));
+  const memoryBeforeY = await cardDocY();
   await page.locator('[data-stage-catch-track]').click();
   const memoryAfterY = await cardDocY();
   expect(Math.abs(memoryAfterY - memoryBeforeY)).toBeLessThanOrEqual(1);

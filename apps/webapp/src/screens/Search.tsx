@@ -539,16 +539,14 @@ export const Discover = () => {
     radioSessionEvents
   } = useLibrary();
   const { playStation, playStationQueue, player } = usePlayback();
-  const { searchDraft, clearSearchDraft, setActiveSection, searchGenresOpenRequest } = useShell();
+  const { searchDraft, clearSearchDraft, setActiveSection, searchGenresOpenRequest, clearSearchGenresRequest } = useShell();
   const [genresOpen, setGenresOpen] = useState(false);
-  const lastGenresReqRef = useRef(0);
   useEffect(() => {
-    if (searchGenresOpenRequest > lastGenresReqRef.current) {
-      lastGenresReqRef.current = searchGenresOpenRequest;
-      setMode('stations');
-      setGenresOpen(true);
-    }
-  }, [searchGenresOpenRequest]);
+    if (!searchGenresOpenRequest) return;
+    setMode('stations');
+    setGenresOpen(true);
+    clearSearchGenresRequest();
+  }, [clearSearchGenresRequest, searchGenresOpenRequest]);
   const [viewportWidth, setViewportWidth] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth : 1024
   );

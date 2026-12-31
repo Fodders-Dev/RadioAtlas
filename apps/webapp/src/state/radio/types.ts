@@ -297,6 +297,7 @@ export type ShellContextValue = {
   clearSearchDraft: () => void;
   searchGenresOpenRequest: number;
   openSearchGenres: () => void;
+  clearSearchGenresRequest: () => void;
   globeFocusRegionId: string | null;
   setGlobeFocusRegionId: (regionId: string | null) => void;
   // «Показать на карте» for one source: the calm Globe selects this station on

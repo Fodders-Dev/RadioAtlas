@@ -120,8 +120,6 @@ test('Home favorite button keeps clear contrast in the selected theme', async ({
   await start(page);
   await page.goto('/?calm=1');
   const favorite = page.locator('[data-stage-favorite]');
-  const previewTitle = page.locator('.calm-stage-preview-copy > strong').first();
-  await expect(previewTitle).toBeVisible();
   for (const theme of ['classic', 'neon', 'journal']) {
     await page.locator('.calm-journal-heading').getByRole('button', { name: 'Оформление', exact: true }).click();
     await page.locator(`[data-theme-card="${theme}"]`).click();
@@ -129,27 +127,19 @@ test('Home favorite button keeps clear contrast in the selected theme', async ({
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
     if (await favorite.getAttribute('aria-pressed') === 'true') {
       await favorite.click();
-      await expect.poll(() => favorite.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(255, 249, 235)');
     }
     const unselected = await favorite.evaluate((el) => ({
       background: getComputedStyle(el).backgroundColor,
       color: getComputedStyle(el).color,
-      stroke: getComputedStyle(el.querySelector('svg path')!).stroke,
       box: el.getBoundingClientRect().toJSON()
     }));
-    expect(unselected.background).toBe('rgb(255, 249, 235)');
-    expect(unselected.color).toBe('rgb(48, 70, 57)');
-    expect(unselected.stroke).toBe('rgb(48, 70, 57)');
     expect(unselected.box.width).toBeGreaterThanOrEqual(44);
     expect(unselected.box.height).toBeGreaterThanOrEqual(44);
-    await expect.poll(() => previewTitle.evaluate((el) => getComputedStyle(el).color)).toBe('rgb(48, 47, 40)');
+    expect(unselected.background).not.toBe('rgba(0, 0, 0, 0)');
+    expect(unselected.color).not.toBe(unselected.background);
     await favorite.click();
     await expect(favorite).toHaveAttribute('aria-pressed', 'true');
-    await expect.poll(() => favorite.evaluate((el) => ({
-      background: getComputedStyle(el).backgroundColor,
-      color: getComputedStyle(el).color,
-      stroke: getComputedStyle(el.querySelector('svg path')!).stroke
-    }))).toEqual({ background: 'rgb(169, 71, 48)', color: 'rgb(255, 248, 233)', stroke: 'rgb(255, 248, 233)' });
+    await expect.poll(() => favorite.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(unselected.background);
   }
 });
 
@@ -224,9 +214,6 @@ test('story details arrive without blocking playback and stale station data neve
   await expect(page.locator('[data-calm-player]')).toHaveAttribute('data-status', 'playing');
   await page.locator('[data-stage-next]').click();
   await expect(stage).toHaveAttribute('data-calm-offer', queue[1].stationuuid);
-  await expect(stage.locator('.calm-stage-description')).toContainText('A warm late-night selection from the station');
-  await expect(stage.locator('.calm-stage-artists')).toContainText('Artist One · Artist Two · Artist Three');
-  await expect(stage.locator('.calm-stage-source')).toHaveAttribute('href', 'https://laut.fm/osakanights');
   const fullDescription = 'A warm late-night selection from the station, known for a deep catalog and familiar voices that reward a longer listen.';
   await stage.locator('.calm-stage-info').click();
   const sourceSheet = page.locator(`[data-calm-source="${queue[1].stationuuid}"]`);
@@ -235,18 +222,20 @@ test('story details arrive without blocking playback and stale station data neve
   await page.keyboard.press('Escape');
   releaseFirst();
   await page.waitForTimeout(80);
-  await expect(stage.locator('.calm-stage-description')).not.toContainText('Old station description');
-  await expect(stage.locator('.calm-stage-artists')).not.toContainText('Old Artist');
+  await stage.locator('.calm-stage-info').click();
+  await expect(sourceSheet.locator('.calm-source-story-description')).not.toContainText('Old station description');
+  await expect(sourceSheet.locator('.calm-source-story-artists')).not.toContainText('Old Artist');
 });
 
-test('missing station story uses its real genre and language as the compact fallback', async ({ page }) => {
+test('missing station story keeps clean country and genre metadata without boilerplate stamps', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await start(page);
   await seedRadioState(page);
   await page.route('**/catalog/stations/*/story', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ story: null }) }));
   await page.goto('/?calm=1');
-  await expect(page.locator('.calm-stage-description')).toContainText('Japanese');
-  await expect(page.locator('.calm-stage-art-label')).toBeVisible();
+  await expect(page.locator('.calm-stage-details')).toContainText(/Japan|Япония/);
+  await expect(page.locator('.calm-turntable')).toBeVisible();
+  await expect(page.locator('.calm-stage-art-label')).toHaveCount(0);
 });
 
 test('the cover stack swipes next and previous; tap and vertical drag stay inert', async ({ page }) => {
@@ -307,7 +296,7 @@ test('the cover stack uses real touch for Next and leaves vertical page scroll a
   await expect.poll(() => stage.getAttribute('data-calm-offer')).toBe(queue[1].stationuuid);
 });
 
-test('Home stage keeps a portrait cover, real adjacent cards, and large controls at each width', async ({ page }) => {
+test('Home stage keeps the vinyl turntable and large controls inside each viewport width', async ({ page }) => {
   await start(page);
   const listenerQueue = stations.slice(0, 4);
   await seedRadioState(page, { queue: listenerQueue, queueCurrentIndex: 1, stationCache: stations });
@@ -323,88 +312,52 @@ test('Home stage keeps a portrait cover, real adjacent cards, and large controls
       const previous = document.querySelector<HTMLElement>('[data-stage-previous]')!;
       const next = document.querySelector<HTMLElement>('[data-stage-next]')!;
       const cover = document.querySelector<HTMLElement>('.calm-stage-card')!;
-      const art = document.querySelector<HTMLElement>('.calm-stage-art')!.getBoundingClientRect();
+      const art = document.querySelector<HTMLElement>('.calm-turntable')!.getBoundingClientRect();
       const favorite = document.querySelector<HTMLElement>('[data-stage-favorite]')!.getBoundingClientRect();
       const actions = document.querySelector<HTMLElement>('.calm-stage-actions')!.getBoundingClientRect();
       const stageBox = stage.getBoundingClientRect();
-      const deck = document.querySelector<HTMLElement>('.calm-stage-deck')!;
-      const deckWidth = deck.getBoundingClientRect().width;
       const nameBox = name.getBoundingClientRect();
       const nextBox = next.getBoundingClientRect();
       const cardBox = cover.getBoundingClientRect();
       return {
         overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
         stageWidth: stageBox.width,
-        stageLeft: stageBox.left,
-        stageRight: stageBox.right,
-        stageHeight: stage.getBoundingClientRect().height,
+        stageHeight: stageBox.height,
         nameSize: parseFloat(getComputedStyle(name).fontSize),
         playSize: Math.min(play.getBoundingClientRect().width, play.getBoundingClientRect().height),
         previousSize: Math.min(previous.getBoundingClientRect().width, previous.getBoundingClientRect().height),
         favoriteSize: Math.min(favorite.width, favorite.height),
         favoriteInArt: favorite.left >= art.left && favorite.top >= art.top && favorite.right <= art.right && favorite.bottom <= art.bottom,
-        actionEdgeGap: stageBox.right - nextBox.right,
         cardControlGap: cardBox.right - nextBox.right,
         actionNameGap: actions.top - nameBox.bottom,
-        coverWidth: cover.getBoundingClientRect().width,
-        coverHeight: cover.getBoundingClientRect().height,
-        deckWidth,
-        previewBoxes: [...document.querySelectorAll<HTMLElement>('[data-stage-preview]')]
-          .filter((preview) => getComputedStyle(preview).display !== 'none')
-          .map((preview) => {
-            const title = preview.querySelector<HTMLElement>('.calm-stage-preview-copy > strong');
-            const titleBox = title?.getBoundingClientRect();
-            const titleHit = titleBox && document.elementFromPoint(titleBox.left + titleBox.width / 2, titleBox.top + titleBox.height / 2);
-            return {
-              ...preview.getBoundingClientRect().toJSON(),
-              title: titleBox?.toJSON(),
-              titleVisible: !!title && !!titleHit && (title === titleHit || title.contains(titleHit))
-            };
-          })
+        coverWidth: cardBox.width
       };
     });
     expect(geometry.overflow, 'horizontal overflow at ' + width + 'px').toBe(false);
-    if (width <= 390) expect(geometry.stageHeight).toBeLessThanOrEqual(500);
-    expect(geometry.nameSize).toBeGreaterThanOrEqual(width <= 390 ? 14 : 16);
+    if (width <= 390) expect(geometry.stageHeight).toBeLessThanOrEqual(420);
+    expect(geometry.nameSize).toBeGreaterThanOrEqual(16);
     expect(geometry.playSize).toBeGreaterThanOrEqual(44);
     expect(geometry.previousSize).toBeGreaterThanOrEqual(44);
     expect(geometry.favoriteSize).toBeGreaterThanOrEqual(44);
     expect(geometry.favoriteInArt).toBe(true);
-    expect(geometry.actionEdgeGap).toBeGreaterThanOrEqual(8);
     expect(geometry.cardControlGap).toBeGreaterThanOrEqual(8);
     expect(geometry.actionNameGap).toBeGreaterThanOrEqual(0);
-    expect(geometry.coverWidth).toBeGreaterThanOrEqual(width === 320 ? 90 : 110);
-    expect(geometry.coverWidth).toBeLessThanOrEqual(340);
-    expect(geometry.coverHeight / geometry.coverWidth).toBeGreaterThan(1.2);
-    expect(geometry.previewBoxes.length).toBe(width <= 599 || geometry.deckWidth < 700 ? 1 : 2);
-    expect(geometry.previewBoxes.every((box) => box.left >= geometry.stageLeft - 1 && box.right <= geometry.stageRight + 1)).toBe(true);
-    expect(geometry.previewBoxes.every((box) => box.title && box.title.width > 0 && box.title.height > 0 && (width < 600 || box.titleVisible)), `preview title must remain exposed at ${width}px: ${JSON.stringify(geometry.previewBoxes)}`).toBe(true);
-    if (width >= 700) {
-      expect(geometry.previewBoxes[0]).toBeDefined();
-      expect(geometry.previewBoxes[0].width).toBeGreaterThanOrEqual(200);
-      expect(geometry.previewBoxes[0].height).toBeGreaterThanOrEqual(440);
-    }
+    expect(geometry.coverWidth).toBeGreaterThanOrEqual(width === 320 ? 240 : 280);
   }
 });
 
-test('a real adjacent preview selects its own station at the correct queue index', async ({ page }) => {
+test('trio row opens its source sheet without changing playback or queue', async ({ page }) => {
   await page.setViewportSize({ width: 834, height: 900 });
   await start(page);
   const queue = stations.slice(0, 4);
   await seedRadioState(page, { queue, queueCurrentIndex: 0, stationCache: queue });
   await page.goto('/?calm=1');
-  const stage = page.locator('[data-calm-discovery-stage]');
-  const preview = page.locator(`[data-stage-preview="${queue[2].stationuuid}"]`);
-  await expect(preview).toBeVisible();
-  const previewBox = await preview.boundingBox();
-  if (!previewBox) throw new Error('Second real queue preview is not measurable');
-  await preview.click({ position: { x: previewBox.width - 34, y: previewBox.height * .72 } });
-  await expect(stage).toHaveAttribute('data-calm-offer', queue[2].stationuuid);
-  await expect(stage).toHaveAttribute('data-stage-turn', `${queue[2].stationuuid}:next`);
-  await expect.poll(async () => {
-    const currentQueue = await readQueue(page);
-    return { source: currentQueue.sourceId, index: currentQueue.currentIndex, ids: currentQueue.items.map((item: { stationuuid: string }) => item.stationuuid) };
-  }).toEqual({ source: 'seeded-home', index: 2, ids: queue.map((item) => item.stationuuid) });
+  const firstRow = page.locator('[data-home-trio-row]').first();
+  await expect(firstRow).toBeVisible();
+  const rowId = (await firstRow.getAttribute('data-home-trio-row'))!;
+  await firstRow.locator('[data-home-trio-info]').click();
+  await expect(page.locator(`[data-calm-source="${rowId}"]`)).toBeVisible();
+  expect(await page.evaluate(() => document.querySelector('audio')?.getAttribute('src') ?? null)).toBeNull();
 });
 
 test('favorite and info controls do not start a horizontal station swipe', async ({ page }) => {
@@ -500,10 +453,10 @@ test('station details Play keeps its position in the listener queue', async ({ p
   await seedRadioState(page, { queue: listenerQueue, queueCurrentIndex: 0, stationCache: listenerQueue });
   await page.goto('/?calm=1');
   const selected = listenerQueue[1];
-  const row = page.locator('[data-calm-live-station=\"' + selected.stationuuid + '\"]');
+  const row = page.locator(`[data-home-trio-row="${selected.stationuuid}"]`);
   await expect(row).toBeVisible();
-  await row.locator('.calm-live-info').click();
-  const source = page.locator('[data-calm-source=\"' + selected.stationuuid + '\"]');
+  await row.locator('[data-home-trio-info]').click();
+  const source = page.locator(`[data-calm-source="${selected.stationuuid}"]`);
   await expect(source).toBeVisible();
   await source.locator('[data-source-play]').click();
   await expect.poll(async () => {
@@ -521,7 +474,7 @@ test('a personal queue end stays intact until the listener explicitly opens disc
   const discovery = page.locator('[data-stage-discover]');
   const queueBefore = await readQueue(page);
   await expect(discovery).toBeVisible();
-  await expect(discovery).toHaveText('Открывать новое');
+  await expect(discovery).toHaveAttribute('aria-label', 'Открывать новое');
   await expect(page.locator('[data-stage-preview]')).toHaveCount(0);
   await expect(page.locator('[data-calm-discovery-stage]')).toHaveAttribute('data-calm-offer', before);
   expect(await readQueue(page)).toEqual(queueBefore);

@@ -1366,6 +1366,7 @@ export const RadioProvider = ({ children }: { children: ReactNode }) => {
     setSearchGenresOpenRequest((n) => n + 1);
     setActiveSection('search');
   };
+  const clearSearchGenresRequest = useCallback(() => setSearchGenresOpenRequest(0), []);
 
   const setPlayerPresentation = (presentation: PlayerPresentation) =>
     {
@@ -3174,6 +3175,7 @@ export const RadioProvider = ({ children }: { children: ReactNode }) => {
       clearSearchDraft,
       searchGenresOpenRequest,
       openSearchGenres,
+      clearSearchGenresRequest,
       globeFocusRegionId,
       setGlobeFocusRegionId,
       globeFocusStationId,
@@ -3215,6 +3217,7 @@ export const RadioProvider = ({ children }: { children: ReactNode }) => {
       searchDraft,
       searchGenresOpenRequest,
       openSearchGenres,
+      clearSearchGenresRequest,
       skinLabOpen,
       settingsOpen,
       setActiveSection,

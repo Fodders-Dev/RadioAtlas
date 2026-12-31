@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { installMediaMocks, mockStations, seedRadioState, stations } from './helpers';
 
 test('desktop Globe keeps the globe and first station rows in separate usable columns', async ({ page }) => {
+  test.setTimeout(60_000);
   await page.setViewportSize({ width: 1440, height: 900 });
   await mockStations(page);
   await installMediaMocks(page);

@@ -255,13 +255,19 @@ test('calm home: a country continues on the globe at the same place', async ({ p
     aroundTheWorld: { label: 'Japan', stations: stations.filter(s => s.country === 'Japan') }
   }) }));
   await page.goto('/?calm=1');
-  const around = page.locator('[data-calm-around]');
-  await around.scrollIntoViewIfNeeded();
   const country = 'Japan';
-  const link = around.locator('.calm-row-actions').getByRole('button', { name: 'На карте', exact: true });
-  await expect(link).toBeVisible();
-  await link.click();
+  const japanRow = page.locator('[data-home-trio-row]').filter({ hasText: /Япония|Japan/ }).first();
+  if (await japanRow.count()) {
+    await japanRow.locator('[data-home-trio-info]').click();
+  } else {
+    await page.locator('.calm-stage-info').click();
+  }
+  const sourceSheet = page.locator('[data-calm-source]');
+  await expect(sourceSheet).toBeVisible();
+  await sourceSheet.locator('[data-source-map]').click();
   await expect(page.locator('[data-globe-explorer]')).toHaveAttribute('data-ready', 'true', { timeout: 20_000 });
+  await expect(page.locator('[data-selected-station]')).toBeVisible();
+  await page.locator('[data-back-to-list]').click();
   await expect(page.locator('.explorer-title strong')).toHaveText(country);
   expect(await audioSrc(page)).toBeNull();
 });
